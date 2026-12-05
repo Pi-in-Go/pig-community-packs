@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "agent": "pig-community-packs",
+  "inventoryFile": "inventory.json",
+  "gapBaselineFile": "gap-baseline.txt",
+  "entries": [
+    {
+      "id": "sleep:t0-capture-redaction",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-sleep/extensions/pig-sleep/store.go", "symbol": "RedactSecrets" }],
+      "unitTests": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestSecretRedaction" }],
+      "proofCases": ["e2e/sleep-remember-and-update-plan"]
+    },
+    {
+      "id": "sleep:t1-dream-distill",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-sleep/extensions/pig-sleep/store.go", "symbol": "Dream" }],
+      "unitTests": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestMemoryStoreT0T1T2LifecycleAndContradictions" }]
+    },
+    {
+      "id": "sleep:t2-approve-inject",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-sleep/extensions/pig-sleep/store.go", "symbol": "FormatT2SystemContext" }],
+      "unitTests": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestMemoryStoreT0T1T2LifecycleAndContradictions" }]
+    },
+    {
+      "id": "tool:sleep_remember",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension.go", "symbol": "registerTools" }],
+      "unitTests": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestSleepExtensionEndToEndCommandsToolAndEvents" }],
+      "proofCases": ["e2e/sleep-remember-and-update-plan"]
+    },
+    {
+      "id": "command:sleep",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension.go", "symbol": "handleSleepCommand" }],
+      "unitTests": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestSleepExtensionEndToEndCommandsToolAndEvents" }]
+    },
+    {
+      "id": "plan:readonly-tool-block",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/state.go", "symbol": "IsMutatingTool" }],
+      "unitTests": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go", "symbol": "TestPlanModeBlocksMutatingToolsAndTracksSteps" }]
+    },
+    {
+      "id": "plan:workflow-mutex",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/state.go", "symbol": "Acquire" }],
+      "unitTests": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go", "symbol": "TestIsMutatingToolAndMutexStore" }]
+    },
+    {
+      "id": "tool:update_plan",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/state.go", "symbol": "ParsePlanSteps" }],
+      "unitTests": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go", "symbol": "TestPlanModeBlocksMutatingToolsAndTracksSteps" }],
+      "proofCases": ["e2e/sleep-remember-and-update-plan"]
+    },
+    {
+      "id": "command:plan",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/extension.go", "symbol": "handlePlanCommand" }],
+      "unitTests": [{ "file": "components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go", "symbol": "TestPlanModeBlocksMutatingToolsAndTracksSteps" }]
+    },
+    {
+      "id": "btw:isolated-thread",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-btw/extensions/pig-btw/thread.go", "symbol": "Record" }],
+      "unitTests": [{ "file": "components/pig-btw/extensions/pig-btw/extension_test.go", "symbol": "TestSideThreadPersistenceAndInject" }]
+    },
+    {
+      "id": "command:btw",
+      "status": "PORTED",
+      "code": [{ "file": "components/pig-btw/extensions/pig-btw/extension.go", "symbol": "handleSideQuestion" }],
+      "unitTests": [{ "file": "components/pig-btw/extensions/pig-btw/extension_test.go", "symbol": "TestBtwIsolatedContextFilteringAndInject" }]
+    }
+  ]
+}

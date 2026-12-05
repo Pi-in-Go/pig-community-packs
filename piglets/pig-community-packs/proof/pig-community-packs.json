@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "pig-community-packs-parity",
+  "agent": "pig-community-packs",
+  "binary": "pig-community-packs",
+  "protocol": "openai",
+  "portMapFile": "portmap.json",
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "reasoning": true,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "scenarios": [
+    {
+      "id": "sleep-remember-and-update-plan",
+      "description": "Exercises sleep_remember (pig-sleep) and update_plan (pig-plan-mode) fused inside the compiled pig-community-packs binary.",
+      "prompt": "Record a preference memory and update the plan.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "name": "sleep_remember",
+              "arguments": {
+                "kind": "preference",
+                "topic": "go-formatting",
+                "content": "Always run gofmt on Go packages",
+                "confidence": 0.9
+              }
+            },
+            {
+              "name": "update_plan",
+              "arguments": {
+                "explanation": "Community packs smoke test",
+                "plan": [
+                  { "step": "Record memory", "status": "completed" },
+                  { "step": "Verify fused binary", "status": "in_progress" }
+                ]
+              }
+            }
+          ]
+        },
+        { "text": "DONE_COMMUNITY_PACKS" }
+      ],
+      "expect": {
+        "finalTextContains": ["DONE_COMMUNITY_PACKS"]
+      }
+    }
+  ]
+}

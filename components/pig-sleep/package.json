@@ -1,0 +1,13 @@
+{
+  "name": "@pi-in-go/pig-sleep",
+  "version": "0.1.0",
+  "description": "Pure-Go port of pi-sleep-agent for PiG: 3-tier reviewable memory lifecycle (T0 capture with secret redaction, T1 dream distillation with contradiction detection, T2 approved system prompt injection)",
+  "keywords": ["pig-package", "memory", "sleep", "extension", "piglet"],
+  "license": "MIT",
+  "author": "Pi-in-Go Contributors",
+  "pi": {
+    "extensions": [
+      "extensions/pig-sleep"
+    ]
+  }
+}

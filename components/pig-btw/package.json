@@ -1,0 +1,13 @@
+{
+  "name": "@pi-in-go/pig-btw",
+  "version": "0.1.0",
+  "description": "Pure-Go port of pi-btw for PiG: parallel side-question and tangent workflow (/btw, /btw:ask, /btw:tangent, /btw:history, /btw:inject, /btw:clear) with isolated thread history",
+  "keywords": ["pig-package", "btw", "side-thread", "extension", "piglet"],
+  "license": "MIT",
+  "author": "Pi-in-Go Contributors",
+  "pi": {
+    "extensions": [
+      "extensions/pig-btw"
+    ]
+  }
+}

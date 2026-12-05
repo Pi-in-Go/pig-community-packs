@@ -1,0 +1,25 @@
+name: pig-community-packs
+description: "Pure-Go fused PiG Piglet bundling the top 3 community Pi extensions: pig-sleep (3-tier reviewable memory), pig-plan-mode (read-only collaboration mode), and pig-btw (parallel isolated side-question thread)."
+release:
+  version: 0.1.0
+build:
+  extensionRealization: fused
+  targets: [darwin/arm64, linux/amd64]
+
+tools: [read, bash, edit, write, grep, find, ls]
+
+packages:
+  pig-sleep: local:../../components/pig-sleep
+  pig-plan-mode: local:../../components/pig-plan-mode
+  pig-btw: local:../../components/pig-btw
+
+extensions:
+  - name: pig-sleep
+    origins: [package:pig-sleep]
+  - name: pig-plan-mode
+    origins: [package:pig-plan-mode]
+  - name: pig-btw
+    origins: [package:pig-btw]
+
+settings:
+  quietStartup: true

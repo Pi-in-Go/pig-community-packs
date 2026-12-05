@@ -1,0 +1,13 @@
+{
+  "name": "@pi-in-go/pig-plan-mode",
+  "version": "0.1.0",
+  "description": "Pure-Go port of @narumitw/pi-plan-mode for PiG: read-only /plan collaboration mode with cooperative workflow mutex, mutating tool blocking, and update_plan step tracking",
+  "keywords": ["pig-package", "plan-mode", "readonly", "extension", "piglet"],
+  "license": "MIT",
+  "author": "Pi-in-Go Contributors",
+  "pi": {
+    "extensions": [
+      "extensions/pig-plan-mode"
+    ]
+  }
+}

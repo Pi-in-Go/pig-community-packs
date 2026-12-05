@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "name": "pi-community-packs (pi-sleep-agent + @narumitw/pi-plan-mode + pi-btw)",
+    "version": "0.1.0",
+    "repoUrl": "https://github.com/Pi-in-Go/pig-community-packs",
+    "commit": "wave-3b"
+  },
+  "items": [
+    { "id": "sleep:t0-capture-redaction", "category": "memory", "name": "T0 auto-capture with secret redaction", "upstreamRef": "pi-sleep-agent/t0-capture" },
+    { "id": "sleep:t1-dream-distill", "category": "memory", "name": "T1 dream distillation with deduplication and contradiction detection", "upstreamRef": "pi-sleep-agent/dream" },
+    { "id": "sleep:t2-approve-inject", "category": "memory", "name": "T2 approved memory system prompt injection", "upstreamRef": "pi-sleep-agent/t2-approved" },
+    { "id": "tool:sleep_remember", "category": "tool", "name": "sleep_remember", "upstreamRef": "pi-sleep-agent/sleep_remember" },
+    { "id": "command:sleep", "category": "command", "name": "/sleep [status|dream|approve|reject|list]", "upstreamRef": "pi-sleep-agent/commands" },
+    { "id": "plan:readonly-tool-block", "category": "permission", "name": "Read-only plan mode mutating tool blocking", "upstreamRef": "@narumitw/pi-plan-mode/tool-call-guard" },
+    { "id": "plan:workflow-mutex", "category": "config", "name": "Cooperative workflow-mutex.json lock", "upstreamRef": "@narumitw/pi-plan-mode/workflow-mutex" },
+    { "id": "tool:update_plan", "category": "tool", "name": "update_plan", "upstreamRef": "@narumitw/pi-plan-mode/update_plan" },
+    { "id": "command:plan", "category": "command", "name": "/plan [on|off|toggle|status|clear]", "upstreamRef": "@narumitw/pi-plan-mode/plan-command" },
+    { "id": "btw:isolated-thread", "category": "workflow", "name": "Isolated side-question thread and EventContext filter", "upstreamRef": "pi-btw/side-thread" },
+    { "id": "command:btw", "category": "command", "name": "/btw, /btw:ask, /btw:tangent, /btw:history, /btw:inject, /btw:clear", "upstreamRef": "pi-btw/commands" }
+  ]
+}
