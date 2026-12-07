@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, ci/pig-ref]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PIG_COMMIT: 'e3bf765b836c085c595db960e4d2874bf153e55b' # PiG feat/piglet-lock
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check out PiG source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: MichaelKinsy/PiG
+          ref: ${{ env.PIG_COMMIT }}
+          path: .pig-src
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: .pig-src/go.mod
+          cache-dependency-path: '**/go.sum'
+
+      - name: Check gofmt
+        run: |
+          set -euo pipefail
+          unformatted=$(gofmt -l components piglets)
+          if [ -n "$unformatted" ]; then
+            echo "Files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Go vet and race tests
+        run: |
+          set -euo pipefail
+          GOWORK_FILE="$RUNNER_TEMP/ci.work"
+          cat > "$GOWORK_FILE" <<EOF
+          go 1.26.0
+          use (
+          	$GITHUB_WORKSPACE/.pig-src/extensions/sdk
+          	$GITHUB_WORKSPACE/components/pig-sleep/extensions/pig-sleep
+          	$GITHUB_WORKSPACE/components/pig-plan-mode/extensions/pig-plan-mode
+          	$GITHUB_WORKSPACE/components/pig-btw/extensions/pig-btw
+          )
+          EOF
+          export GOWORK="$GOWORK_FILE"
+
+          for mod in \
+            components/pig-sleep/extensions/pig-sleep \
+            components/pig-plan-mode/extensions/pig-plan-mode \
+            components/pig-btw/extensions/pig-btw; do
+            echo "=== go vet $mod ==="
+            (cd "$mod" && go vet ./...)
+            echo "=== go test -race $mod ==="
+            (cd "$mod" && go test -race -count=1 ./...)
+          done
+
+          echo "=== GOOS=windows go vet extensions ==="
+          for mod in \
+            components/pig-sleep/extensions/pig-sleep \
+            components/pig-plan-mode/extensions/pig-plan-mode \
+            components/pig-btw/extensions/pig-btw; do
+            (cd "$mod" && GOOS=windows go vet ./...)
+          done
+
+      - name: Build PiG CLI
+        run: |
+          set -euo pipefail
+          mkdir -p .pig-bin
+          go -C .pig-src build -trimpath -o ../.pig-bin/pig ./cmd/pig
+          {
+            echo "PIG_BIN=$PWD/.pig-bin/pig"
+            echo "PIG_HOME=$RUNNER_TEMP/pig-home"
+            echo "PIG_SOURCE_ROOT=$GITHUB_WORKSPACE/.pig-src"
+          } >> "$GITHUB_ENV"
+
+      - name: Stage and validate Piglet
+        run: |
+          set -euo pipefail
+          rm -rf dist/staged
+          mkdir -p dist/staged/piglets/pig-community-packs/packages
+          cp -R piglets/pig-community-packs/. dist/staged/piglets/pig-community-packs/
+          cp -R components/pig-sleep dist/staged/piglets/pig-community-packs/packages/pig-sleep
+          cp -R components/pig-plan-mode dist/staged/piglets/pig-community-packs/packages/pig-plan-mode
+          cp -R components/pig-btw dist/staged/piglets/pig-community-packs/packages/pig-btw
+          sed -i 's|local:\.\./\.\./components/|local:./packages/|g' \
+            dist/staged/piglets/pig-community-packs/piglet.yaml
+
+          "$PIG_BIN" piglet validate dist/staged/piglets/pig-community-packs/piglet.yaml
+
+      - name: Build pig-community-packs binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist/bin
+          "$PIG_BIN" piglet build dist/staged/piglets/pig-community-packs/piglet.yaml \
+            --format binary \
+            --targets linux/amd64 \
+            --out dist/bin/pig-community-packs
+          ./dist/bin/pig-community-packs --version
