@@ -1,0 +1,25 @@
+{
+  "origin": "port",
+  "authors": [
+    "Michael Kinsy"
+  ],
+  "license": "MIT",
+  "licenseFile": "../../LICENSE",
+  "upstreams": [
+    {
+      "name": "pi-sleep-agent",
+      "notes": "3-tier reviewable memory lifecycle (pig-sleep)",
+      "license": "MIT"
+    },
+    {
+      "name": "@narumitw/pi-plan-mode",
+      "notes": "Read-only /plan collaboration mode (pig-plan-mode)",
+      "license": "MIT"
+    },
+    {
+      "name": "pi-btw",
+      "notes": "Isolated side-question command /btw (pig-btw)",
+      "license": "MIT"
+    }
+  ]
+}

@@ -1,27 +1,46 @@
-# pig-community-packs
+<h1 align="center">pig-community-packs</h1>
 
-Pure-Go multi-extension PiG repository packaging the top 3 high-impact community Pi extensions as fused Go extensions with zero Python/Node runtime dependencies:
+<p align="center">
+  Go ports of community Pi extensions (pig-sleep, pig-plan-mode, pig-btw) for PiG.
+</p>
 
-1. **`pig-sleep`** (`components/pig-sleep/extensions/pig-sleep`) — Go port of `pi-sleep-agent`:
-   - 3-tier reviewable memory lifecycle stored under `<pigHome>/sleep/`:
-     - **T0** (`t0-capture.jsonl`): automatic observation capture on `EventTurnEnd` with built-in secret redaction (API keys, Bearer tokens, PEM private keys, credential assignments).
-     - **T1** (`t1-provisional.json`): distilled provisional memories with kind (`fact`, `preference`, `procedure`, `warning`), confidence, deduplication, and contradiction detection.
-     - **T2** (`t2-approved.json`): human-approved permanent memories injected into `EventBeforeAgentStart`.
-   - Slash commands: `/sleep status`, `/sleep dream`, `/sleep approve <id>`, `/sleep reject <id>`, `/sleep list [t0|t1|t2]`.
-   - Tool: `sleep_remember`.
+<p align="center">
+  <a href="https://github.com/Pi-in-Go/pig-community-packs/actions/workflows/ci.yml"><img src="https://github.com/Pi-in-Go/pig-community-packs/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Go-1.26+-00ADD8" alt="Go: 1.26+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT"></a>
+  <br>
+  <a href="https://github.com/Pi-in-Go/pig-community-packs"><img src="https://img.shields.io/badge/Packages-3%20extensions-8A2BE2" alt="Packages: 3 extensions"></a>
+  <a href="https://pi-in-go.dev"><img src="https://img.shields.io/badge/PiG-pi--in--go.dev-25c99b" alt="PiG: pi-in-go.dev"></a>
+</p>
 
-2. **`pig-plan-mode`** (`components/pig-plan-mode/extensions/pig-plan-mode`) — Go port of `@narumitw/pi-plan-mode`:
-   - Read-only `/plan [on|off|toggle|status|clear]` collaboration mode backed by a cooperative `<pigHome>/workflow-mutex.json` lock.
-   - Blocks mutating tools (`write`, `edit`, `bash`, `apply_patch`, `exec_command`, etc.) in `EventToolCall` while active, injects structured planning guidance in `EventBeforeAgentStart`, and tracks plan steps via `update_plan`.
+---
 
-3. **`pig-btw`** (`components/pig-btw/extensions/pig-btw`) — Go port of `pi-btw`:
-   - Parallel side-question / tangent workflow: `/btw <question>`, `/btw:ask <question>` (read-only), `/btw:tangent <question>` (contextless), `/btw:history`, `/btw:inject`, `/btw:clear`.
-   - Keeps side-thread history isolated from the main conversation context via `EventContext` filtering until explicitly promoted with `/btw:inject`.
+`pig-community-packs` packages three community Pi extensions ported to Go for [PiG](https://github.com/MichaelKinsy/PiG), installable individually or fused into one Piglet binary.
 
-## Build & Verify
+## Packages
 
-```bash
-PIG_SOURCE_ROOT=/path/to/PiG pig piglet build \
-  piglets/pig-community-packs/piglet.yaml \
-  --out ~/.local/bin/pig-community-packs
+| Package | Upstream | Purpose |
+| --- | --- | --- |
+| `components/pig-sleep` | `pi-sleep-agent` | Three-tier reviewable memory lifecycle (`t0-capture`, `t1-provisional`, `t2-approved`), `/sleep`, and `sleep_remember` |
+| `components/pig-plan-mode` | `@narumitw/pi-plan-mode` | Read-only `/plan [on\|off\|toggle\|status\|clear]` mode that blocks mutating tools while active |
+| `components/pig-btw` | `pi-btw` | Isolated side-question commands (`/btw`, `/btw:ask`, `/btw:tangent`, `/btw:history`, `/btw:inject`, `/btw:clear`) |
+
+## Install a single package
+
+```sh
+pig install ./components/pig-sleep
+pig install ./components/pig-plan-mode
+pig install ./components/pig-btw
 ```
+
+## Test
+
+```sh
+go -C components/pig-sleep/extensions/pig-sleep test -count=1 ./...
+go -C components/pig-plan-mode/extensions/pig-plan-mode test -count=1 ./...
+go -C components/pig-btw/extensions/pig-btw test -count=1 ./...
+```
+
+## Upstream and license
+
+Licensed under [MIT](LICENSE). Upstream references and parity records are in [`piglets/pig-community-packs/provenance.json`](piglets/pig-community-packs/provenance.json) and [`piglets/pig-community-packs/PARITY.md`](piglets/pig-community-packs/PARITY.md).
