@@ -1,6 +1,6 @@
 {"id": "command:btw", "area": "command", "title": "/btw, /btw:ask, /btw:tangent, /btw:history, /btw:inject, /btw:clear", "tier": "unit-proven"}
-{"id": "command:plan", "area": "command", "title": "/plan [on\\", "tier": "toggle\\"}
-{"id": "command:sleep", "area": "command", "title": "/sleep [status\\", "tier": "approve\\"}
+{"id": "command:plan", "area": "command", "title": "/plan [on|off|toggle|status|clear]", "tier": "unit-proven"}
+{"id": "command:sleep", "area": "command", "title": "/sleep [status|dream|approve|reject|list]", "tier": "unit-proven"}
 {"id": "plan:workflow-mutex", "area": "config", "title": "Cooperative workflow-mutex.json lock", "tier": "unit-proven"}
 {"id": "sleep:t0-capture-redaction", "area": "memory", "title": "T0 auto-capture with secret redaction", "tier": "runtime-proven"}
 {"id": "sleep:t1-dream-distill", "area": "memory", "title": "T1 dream distillation with deduplication and contradiction detection", "tier": "unit-proven"}

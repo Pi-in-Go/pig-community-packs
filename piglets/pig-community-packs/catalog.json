@@ -1,0 +1,10 @@
+{
+  "featured": false,
+  "updatedAt": "2026-12-14",
+  "languages": ["go"],
+  "notes": [
+    "Pure-Go fused PiG v0.9.5 Piglet bundling three community Pi extensions: pig-sleep (pinned to aydinnyunus/sleep 0.8.29 / bae993918d7d), pig-plan-mode (pinned to narumiruna/pi-extensions @narumitw/pi-plan-mode 0.66.2 / 95371c972ae4), and pig-btw (pinned to dbachelder/pi-btw 0.10.1 / fc34d9222aaf). PARITY.md records all 11 parity items.",
+    "Combines 3-tier reviewable memory (/sleep and sleep_remember with T0 secret redaction, T1 dream distillation, and T2 system prompt injection), read-only collaboration mode (/plan with update_plan, plan_mode_question, plan_mode_complete, and cooperative workflow-mutex.json), and isolated parallel side-question threads (/btw, /btw:ask, /btw:tangent, /btw:history, /btw:inject, /btw:clear).",
+    "Pairs the three extensions with a native Tern TSP frontend slot (piglets/pig-community-packs/frontend) and PiG built-in tools (read, bash, edit, write, grep, find, ls) so every component can also be installed standalone via pig install."
+  ]
+}

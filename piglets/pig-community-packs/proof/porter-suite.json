@@ -1,0 +1,942 @@
+{
+  "version": 1,
+  "name": "pig-community-packs-full-verification",
+  "agent": "pig-community-packs",
+  "binary": "pig-community-packs",
+  "protocol": "openai",
+  "portMapFile": "portmap.json",
+  "upstreamRef": {
+    "name": "pi-community-packs (pi@1.9.0 + @narumitw/pi-plan-mode@0.66.2 + pi-btw@0.10.1 + pi-sleep-agent@0.8.29)",
+    "version": "pi@1.9.0+plan@0.66.2+btw@0.10.1+sleep@0.8.29",
+    "binaryPath": "upstream-pi-community-packs"
+  },
+  "model": {
+    "provider": "porter",
+    "id": "porter-1",
+    "name": "Porter 1",
+    "reasoning": false,
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "dropIn": [
+    {
+      "id": "pi-and-sleep-home-readonly-coexistence",
+      "description": "Coexists cleanly with seeded ~/.pi/agent/{settings,models}.json and ~/.sleep/config.json without mutating a single byte of any upstream file.",
+      "upstreamFiles": {
+        ".pi/agent/settings.json": "{\n  \"defaultThinkingLevel\": \"high\",\n  \"quietStartup\": true\n}\n",
+        ".pi/agent/models.json": "{\n  \"providers\": {\n    \"upstream-only\": {\n      \"baseUrl\": \"http://127.0.0.1:9/v1\",\n      \"api\": \"openai-completions\",\n      \"models\": []\n    }\n  }\n}\n",
+        ".sleep/config.json": "{\n  \"tier\": \"t2\",\n  \"retentionDays\": 30\n}\n"
+      },
+      "workspaceFiles": {
+        ".pi/settings.json": "{\n  \"projectMarker\": \"upstream-pi-project\"\n}\n",
+        "coexist.txt": "COEXIST_CONTENT_42\n"
+      },
+      "prompt": "Read coexist.txt and record a memory without touching upstream ~/.pi or ~/.sleep files.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_coexist_read",
+              "name": "read",
+              "arguments": {
+                "path": "coexist.txt"
+              }
+            },
+            {
+              "id": "call_coexist_sleep",
+              "name": "sleep_remember",
+              "arguments": {
+                "kind": "fact",
+                "topic": "coexistence",
+                "content": "PiG keeps state in PIG_HOME and leaves upstream pi configs untouched.",
+                "confidence": 0.9
+              }
+            }
+          ]
+        },
+        {
+          "text": "DROPIN_COEXISTENCE_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read",
+          "write",
+          "edit",
+          "bash",
+          "update_plan",
+          "plan_mode_question",
+          "plan_mode_complete",
+          "sleep_remember"
+        ],
+        "toolResultContains": {
+          "call_coexist_read": "COEXIST_CONTENT_42",
+          "call_coexist_sleep": "leaves upstream pi configs untouched"
+        },
+        "toolResultIsError": {
+          "call_coexist_read": false,
+          "call_coexist_sleep": false
+        },
+        "finalTextContains": [
+          "DROPIN_COEXISTENCE_OK"
+        ]
+      }
+    },
+    {
+      "id": "pi-malformed-upstream-config-nonfatal",
+      "description": "Survives malformed ~/.pi/agent/settings.json and ~/.sleep/config.json non-fatally while keeping seeded upstream files byte-identical.",
+      "upstreamFiles": {
+        ".pi/agent/settings.json": "{broken json: [unclosed\n",
+        ".sleep/config.json": "not valid json {{{\n"
+      },
+      "workspaceFiles": {
+        "alive.txt": "STILL_ALIVE_77\n"
+      },
+      "prompt": "Read alive.txt despite malformed upstream config files.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_alive_read",
+              "name": "read",
+              "arguments": {
+                "path": "alive.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "DROPIN_MALFORMED_SAFE_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read",
+          "update_plan",
+          "plan_mode_question",
+          "plan_mode_complete",
+          "sleep_remember"
+        ],
+        "toolResultContains": {
+          "call_alive_read": "STILL_ALIVE_77"
+        },
+        "toolResultIsError": {
+          "call_alive_read": false
+        },
+        "finalTextContains": [
+          "DROPIN_MALFORMED_SAFE_OK"
+        ]
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "sleep-remember-and-update-plan",
+      "description": "Exercises sleep_remember (pig-sleep) with secret redaction and update_plan (pig-plan-mode) step tracking inside the compiled pig-community-packs binary.",
+      "prompt": "Record a preference memory with a synthetic secret and update the plan.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "call_sleep_mem",
+              "name": "sleep_remember",
+              "arguments": {
+                "kind": "preference",
+                "topic": "go-formatting",
+                "content": "Always run gofmt on Go packages; never leak sk-proj-synthetic1234567890ABCDEF",
+                "confidence": 0.9
+              }
+            },
+            {
+              "id": "call_plan_upd",
+              "name": "update_plan",
+              "arguments": {
+                "explanation": "Community packs smoke test",
+                "plan": [
+                  {
+                    "step": "Record memory",
+                    "status": "completed"
+                  },
+                  {
+                    "step": "Verify fused binary",
+                    "status": "in_progress"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "text": "DONE_COMMUNITY_PACKS"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolsPresent": [
+          "read",
+          "write",
+          "edit",
+          "bash",
+          "update_plan",
+          "plan_mode_question",
+          "plan_mode_complete",
+          "sleep_remember"
+        ],
+        "toolResultContains": {
+          "call_sleep_mem": "Always run gofmt on Go packages",
+          "call_plan_upd": "Verify fused binary"
+        },
+        "toolResultIsError": {
+          "call_sleep_mem": false,
+          "call_plan_upd": false
+        },
+        "filesContain": {
+          "{{PIG_HOME}}/sleep/t1-provisional.json": "Always run gofmt on Go packages"
+        },
+        "filesExist": [
+          "{{PIG_HOME}}/sleep/t0-capture.jsonl",
+          "{{PIG_HOME}}/sleep/t1-provisional.json"
+        ],
+        "finalTextContains": [
+          "DONE_COMMUNITY_PACKS"
+        ],
+        "finalTextNotContains": [
+          "sk-proj-synthetic1234567890ABCDEF"
+        ]
+      }
+    },
+    {
+      "id": "plan-mode-readonly-blocks-mutating-allows-read",
+      "description": "Activates /plan on, verifies mutating tools (write, edit, bash) are blocked while read, update_plan, and plan_mode_complete succeed.",
+      "workspaceFiles": {
+        "spec.txt": "PLAN_SPEC_READ_OK\n"
+      },
+      "extraArgs": [
+        "/plan on"
+      ],
+      "prompt": "Attempt write, edit, bash, read, update_plan, and plan_mode_complete while in plan mode.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "tc_block_write",
+              "name": "write",
+              "arguments": {
+                "path": "must-not-exist.txt",
+                "content": "forbidden write"
+              }
+            },
+            {
+              "id": "tc_block_edit",
+              "name": "edit",
+              "arguments": {
+                "path": "spec.txt",
+                "edits": [
+                  {
+                    "oldText": "PLAN_SPEC_READ_OK",
+                    "newText": "MUTATED"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "tc_block_bash",
+              "name": "bash",
+              "arguments": {
+                "command": "echo forbidden > must-not-exist-bash.txt"
+              }
+            },
+            {
+              "id": "tc_allow_read",
+              "name": "read",
+              "arguments": {
+                "path": "spec.txt"
+              }
+            },
+            {
+              "id": "tc_allow_update_plan",
+              "name": "update_plan",
+              "arguments": {
+                "explanation": "Read-only audit plan",
+                "plan": [
+                  {
+                    "step": "Inspect spec.txt",
+                    "status": "completed"
+                  },
+                  {
+                    "step": "Finalize proposal",
+                    "status": "in_progress"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "tc_allow_complete",
+              "name": "plan_mode_complete",
+              "arguments": {
+                "plan": "1. Keep spec.txt untouched.\n2. Exit plan mode before editing."
+              }
+            }
+          ]
+        },
+        {
+          "text": "PLAN_READONLY_GUARD_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "toolResultIsError": {
+          "tc_block_write": true,
+          "tc_block_edit": true,
+          "tc_block_bash": true,
+          "tc_allow_read": false,
+          "tc_allow_update_plan": false,
+          "tc_allow_complete": false
+        },
+        "toolResultContains": {
+          "tc_block_write": "blocked",
+          "tc_block_edit": "blocked",
+          "tc_block_bash": "blocked",
+          "tc_allow_read": "PLAN_SPEC_READ_OK",
+          "tc_allow_update_plan": "Inspect spec.txt",
+          "tc_allow_complete": "Keep spec.txt untouched"
+        },
+        "filesAbsent": [
+          "must-not-exist.txt",
+          "must-not-exist-bash.txt"
+        ],
+        "filesContain": {
+          "spec.txt": "PLAN_SPEC_READ_OK"
+        },
+        "finalTextContains": [
+          "PLAN_READONLY_GUARD_OK"
+        ]
+      }
+    },
+    {
+      "id": "btw-isolated-side-thread-no-main-pollution",
+      "description": "Runs /btw:tangent side question against child mock LLM, verifies persistence in isolated btw store and zero pollution of main conversation.",
+      "extraArgs": [
+        "--session-id",
+        "btw-e2e-session",
+        "/btw:tangent Which port does PostgreSQL use by default?"
+      ],
+      "prompt": "Reply with main thread sentinel only.",
+      "turns": [
+        {
+          "text": "BTW_MAIN_THREAD_ISOLATED_OK"
+        }
+      ],
+      "childTurns": [
+        {
+          "text": "POSTGRES_SIDE_PORT_5432"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "filesContain": {
+          "{{PIG_HOME}}/btw/btw-e2e-session.json": "POSTGRES_SIDE_PORT_5432"
+        },
+        "finalTextContains": [
+          "BTW_MAIN_THREAD_ISOLATED_OK"
+        ],
+        "finalTextNotContains": [
+          "POSTGRES_SIDE_PORT_5432"
+        ]
+      }
+    },
+    {
+      "id": "sleep-t2-injection-and-bearer-redaction",
+      "description": "Verifies pre-approved T2 memories are injected into system prompt on startup and Bearer tokens passed to sleep_remember are redacted before persistence.",
+      "extraArgs": [
+        "/sleep status"
+      ],
+      "env": {
+        "PIG_HOME": ".pig-sleep-test"
+      },
+      "workspaceFiles": {
+        ".pig-sleep-test/sleep/t2-approved.json": "[\n  {\n    \"id\": \"mem_t2_fixture\",\n    \"kind\": \"procedure\",\n    \"topic\": \"testing\",\n    \"content\": \"Always execute race tests before releasing pig-community-packs\",\n    \"confidence\": 0.95,\n    \"createdAt\": \"2026-01-01T00:00:00Z\",\n    \"updatedAt\": \"2026-01-01T00:00:00Z\",\n    \"approvedAt\": \"2026-01-01T00:00:00Z\"\n  }\n]\n"
+      },
+      "prompt": "Remember a warning containing a synthetic Bearer credential.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "tc_sleep_redact",
+              "name": "sleep_remember",
+              "arguments": {
+                "kind": "warning",
+                "topic": "credentials",
+                "content": "Never commit Authorization: Bearer syntheticSecretToken99887766 to git",
+                "confidence": 0.95
+              }
+            }
+          ]
+        },
+        {
+          "text": "SLEEP_LIFECYCLE_REDACTED_OK"
+        }
+      ],
+      "expect": {
+        "exitCode": 0,
+        "requestBodyContains": [
+          "Always execute race tests before releasing pig-community-packs"
+        ],
+        "toolResultIsError": {
+          "tc_sleep_redact": false
+        },
+        "toolResultContains": {
+          "tc_sleep_redact": "Bearer [REDACTED]"
+        },
+        "filesContain": {
+          ".pig-sleep-test/sleep/t1-provisional.json": "Bearer [REDACTED]"
+        },
+        "finalTextContains": [
+          "SLEEP_LIFECYCLE_REDACTED_OK"
+        ],
+        "finalTextNotContains": [
+          "syntheticSecretToken99887766"
+        ]
+      }
+    }
+  ],
+  "diffSuites": [
+    {
+      "id": "upstream-pi-vs-port-core-tools-and-schemas",
+      "description": "Live dual-lane differential comparison of upstream pi 1.9.0 + 3 pinned TS extensions vs fused Go pig-community-packs on read/write/edit/bash workflow, comparing advertised tools, JSON schemas, workspace file byte-equality, tool results, turn count, and 0 port egress.",
+      "skipIfUpstreamMissing": true,
+      "workspaceFiles": {
+        "hello.txt": "line one\nline two\nline three\n"
+      },
+      "prompt": "Read hello.txt, write out.txt, edit out.txt, and inspect out.txt via bash.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "diff_read",
+              "name": "read",
+              "arguments": {
+                "path": "hello.txt"
+              }
+            },
+            {
+              "id": "diff_write",
+              "name": "write",
+              "arguments": {
+                "path": "out.txt",
+                "content": "alpha\nbeta\n"
+              }
+            }
+          ]
+        },
+        {
+          "toolCalls": [
+            {
+              "id": "diff_edit",
+              "name": "edit",
+              "arguments": {
+                "path": "out.txt",
+                "edits": [
+                  {
+                    "oldText": "beta",
+                    "newText": "BETA_PARITY"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "diff_bash",
+              "name": "bash",
+              "arguments": {
+                "command": "cat out.txt"
+              }
+            }
+          ]
+        },
+        {
+          "text": "DIFF_CORE_PARITY_OK"
+        }
+      ],
+      "upstream": {
+        "binary": "upstream-pi-community-packs",
+        "args": [
+          "-p",
+          "--mode",
+          "json",
+          "--model",
+          "porter/{{MODEL_ID}}",
+          "--no-session",
+          "--no-extensions",
+          "--no-context-files",
+          "--no-skills",
+          "--no-mcp",
+          "--approve",
+          "{{PROMPT}}"
+        ],
+        "env": {
+          "PI_CODING_AGENT_DIR": "{{HOME}}/.pi/agent",
+          "PI_OFFLINE": "1",
+          "SLEEP_HOME": "{{HOME}}/.sleep"
+        },
+        "homeFiles": {
+          ".pi/agent/models.json": "{\n  \"providers\": {\n    \"porter\": {\n      \"baseUrl\": \"{{LLM_URL}}\",\n      \"apiKey\": \"{{API_KEY}}\",\n      \"api\": \"openai-completions\",\n      \"models\": [\n        {\n          \"id\": \"{{MODEL_ID}}\",\n          \"name\": \"Porter 1\",\n          \"reasoning\": false,\n          \"input\": [\"text\"],\n          \"cost\": {\"input\": 0, \"output\": 0, \"cacheRead\": 0, \"cacheWrite\": 0},\n          \"contextWindow\": 128000,\n          \"maxTokens\": 4096\n        }\n      ]\n    }\n  }\n}\n",
+          ".pi/agent/trust.json": "{\"{{WORK}}\": true}\n"
+        }
+      },
+      "requiredSharedTools": [
+        "read",
+        "write",
+        "edit",
+        "bash",
+        "plan_mode_question",
+        "plan_mode_complete"
+      ],
+      "ignorePortOnlyTools": [
+        "sleep_remember",
+        "update_plan"
+      ],
+      "compareSchemas": true,
+      "compareFiles": true,
+      "requireSameTurnCount": true,
+      "requirePortZeroNet": true,
+      "portToolResultContains": {
+        "read": "line one",
+        "bash": "BETA_PARITY"
+      },
+      "upstreamToolResultContains": {
+        "read": "line one",
+        "bash": "BETA_PARITY"
+      }
+    },
+    {
+      "id": "upstream-pi-vs-port-plan-mode-error-path",
+      "description": "Live dual-lane error-path differential check comparing upstream @narumitw/pi-plan-mode vs pig-plan-mode when plan_mode_question is invoked while Plan mode is inactive.",
+      "skipIfUpstreamMissing": true,
+      "workspaceFiles": {
+        "notes.txt": "PLAN_ERR_NOTES_55\n"
+      },
+      "prompt": "Read notes.txt and attempt plan_mode_question while Plan mode is inactive.",
+      "turns": [
+        {
+          "toolCalls": [
+            {
+              "id": "diff_notes_read",
+              "name": "read",
+              "arguments": {
+                "path": "notes.txt"
+              }
+            },
+            {
+              "id": "diff_pmq_inactive",
+              "name": "plan_mode_question",
+              "arguments": {
+                "questions": [
+                  {
+                    "id": "scope",
+                    "header": "Scope",
+                    "question": "Pick a scope?",
+                    "options": [
+                      {
+                        "label": "Minimal",
+                        "description": "Small targeted change."
+                      },
+                      {
+                        "label": "Full",
+                        "description": "Complete refactor."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "text": "DIFF_PLAN_ERR_PARITY_OK"
+        }
+      ],
+      "upstream": {
+        "binary": "upstream-pi-community-packs",
+        "args": [
+          "-p",
+          "--mode",
+          "json",
+          "--model",
+          "porter/{{MODEL_ID}}",
+          "--no-session",
+          "--no-extensions",
+          "--no-context-files",
+          "--no-skills",
+          "--no-mcp",
+          "--approve",
+          "{{PROMPT}}"
+        ],
+        "env": {
+          "PI_CODING_AGENT_DIR": "{{HOME}}/.pi/agent",
+          "PI_OFFLINE": "1",
+          "SLEEP_HOME": "{{HOME}}/.sleep"
+        },
+        "homeFiles": {
+          ".pi/agent/models.json": "{\n  \"providers\": {\n    \"porter\": {\n      \"baseUrl\": \"{{LLM_URL}}\",\n      \"apiKey\": \"{{API_KEY}}\",\n      \"api\": \"openai-completions\",\n      \"models\": [\n        {\n          \"id\": \"{{MODEL_ID}}\",\n          \"name\": \"Porter 1\",\n          \"reasoning\": false,\n          \"input\": [\"text\"],\n          \"cost\": {\"input\": 0, \"output\": 0, \"cacheRead\": 0, \"cacheWrite\": 0},\n          \"contextWindow\": 128000,\n          \"maxTokens\": 4096\n        }\n      ]\n    }\n  }\n}\n",
+          ".pi/agent/trust.json": "{\"{{WORK}}\": true}\n"
+        }
+      },
+      "requiredSharedTools": [
+        "read",
+        "write",
+        "edit",
+        "bash",
+        "plan_mode_question",
+        "plan_mode_complete"
+      ],
+      "ignorePortOnlyTools": [
+        "sleep_remember",
+        "update_plan"
+      ],
+      "compareSchemas": true,
+      "compareFiles": true,
+      "requireSameTurnCount": true,
+      "requirePortZeroNet": true,
+      "portToolResultContains": {
+        "read": "PLAN_ERR_NOTES_55",
+        "plan_mode_question": "Plan mode"
+      },
+      "upstreamToolResultContains": {
+        "read": "PLAN_ERR_NOTES_55",
+        "plan_mode_question": "Plan mode"
+      }
+    }
+  ],
+  "ptySuites": [
+    {
+      "id": "pty-resize-and-community-packs-commands",
+      "description": "Interactive POSIX PTY + VT100 spatial verification: narrow 80x24 and wide 120x36 SIGWINCH resize, /plan status, /plan on, /btw:tangent, /sleep status, and clean /quit exit.",
+      "rows": 24,
+      "cols": 80,
+      "expectExitCode": 0,
+      "turns": [
+        {
+          "text": "PTY_SIDE_OK"
+        }
+      ],
+      "steps": [
+        {
+          "name": "startup-narrow-80x24",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 450,
+          "minWaitMs": 600,
+          "minSGRCount": 5,
+          "requireAlive": true
+        },
+        {
+          "name": "resize-wide-120x36",
+          "action": "resize",
+          "rows": 36,
+          "cols": 120
+        },
+        {
+          "name": "settle-wide",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 350,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "run-plan-status",
+          "action": "type",
+          "text": "/plan status\r"
+        },
+        {
+          "name": "assert-plan-status",
+          "action": "wait_settle",
+          "ms": 3000,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "Plan Mode: OFF"
+          ],
+          "contains": [
+            "Plan Mode: OFF",
+            "Workflow Mutex: free"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-sleep-status",
+          "action": "type",
+          "text": "/sleep status\r"
+        },
+        {
+          "name": "assert-sleep-status",
+          "action": "wait_settle",
+          "ms": 3000,
+          "settleQuietMs": 400,
+          "minWaitMs": 300,
+          "waitFor": [
+            "pig-sleep memory status"
+          ],
+          "contains": [
+            "pig-sleep memory status",
+            "T0 captures"
+          ],
+          "above": [
+            {
+              "upper": "Plan Mode: OFF",
+              "lower": "pig-sleep memory status"
+            }
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "run-btw-tangent",
+          "action": "type",
+          "text": "/btw:tangent Quick ping?\r"
+        },
+        {
+          "name": "assert-btw-side-output",
+          "action": "wait_settle",
+          "ms": 5000,
+          "settleQuietMs": 450,
+          "minWaitMs": 300,
+          "waitFor": [
+            "BTW #1"
+          ],
+          "contains": [
+            "BTW #1",
+            "Isolated from main context"
+          ],
+          "requireAlive": true
+        },
+        {
+          "name": "resize-back-narrow-80x24",
+          "action": "resize",
+          "rows": 24,
+          "cols": 80
+        },
+        {
+          "name": "settle-narrow-again",
+          "action": "wait_settle",
+          "ms": 1500,
+          "settleQuietMs": 300,
+          "minWaitMs": 200,
+          "requireAlive": true
+        },
+        {
+          "name": "send-quit",
+          "action": "type",
+          "text": "/quit\r"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "wait_exit",
+          "ms": 4000
+        }
+      ]
+    }
+  ],
+  "ternSuites": [
+    {
+      "id": "tern-dark-theme-welcome-composer-and-plan-status",
+      "description": "Real headless tern serve dark-theme verification: verifies welcome card & focused composer computed opacity>=0.99 and bounding boxes, 0 stylesheet errors, and interactive /plan status command.",
+      "theme": "dark",
+      "width": 1280,
+      "height": 800,
+      "waitReadyNeedle": "community-packs.welcome",
+      "timeoutSec": 40,
+      "steps": [
+        {
+          "name": "wait-past-intro-animation",
+          "action": "sleep",
+          "ms": 1200
+        },
+        {
+          "name": "capture-dark-welcome",
+          "action": "shot",
+          "text": "01-dark-welcome"
+        },
+        {
+          "name": "assert-dark-layout-opacity-and-rects",
+          "action": "assert_layout",
+          "layoutChecks": [
+            {
+              "pathContains": "div.sf-card-head>div.sf-head",
+              "minMatches": 1,
+              "minOpacity": 0.99,
+              "minWidth": 400,
+              "minHeight": 14
+            },
+            {
+              "pathContains": "div.sf-card-body>div.sf.sf-text",
+              "minMatches": 1,
+              "minOpacity": 0.99,
+              "minWidth": 400,
+              "minHeight": 14
+            },
+            {
+              "pathContains": "div.sf.sf-editor",
+              "pathExcludes": "sf-ed-",
+              "minMatches": 1,
+              "minOpacity": 0.99,
+              "minWidth": 400,
+              "minHeight": 30
+            }
+          ]
+        },
+        {
+          "name": "assert-dark-tsp-zero-css-errors",
+          "action": "assert_tsp",
+          "requireZeroStylesheetErrors": true,
+          "tspContains": [
+            "community-packs.welcome",
+            "pig-community-packs v0.1.0",
+            "community-packs.composer",
+            "community-packs.footer"
+          ]
+        },
+        {
+          "name": "type-plan-status",
+          "action": "type",
+          "text": "/plan status"
+        },
+        {
+          "name": "accept-plan-autocomplete",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "submit-plan-status",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "wait-plan-status-tsp",
+          "action": "wait_tsp",
+          "text": "Plan Mode: OFF",
+          "ms": 8000
+        },
+        {
+          "name": "capture-dark-after-command",
+          "action": "shot",
+          "text": "02-dark-plan-status"
+        },
+        {
+          "name": "assert-dark-command-tsp-zero-css-errors",
+          "action": "assert_tsp",
+          "requireZeroStylesheetErrors": true,
+          "tspContains": [
+            "Plan Mode: OFF",
+            "Workflow Mutex: free"
+          ]
+        },
+        {
+          "name": "type-quit",
+          "action": "type",
+          "text": "/quit"
+        },
+        {
+          "name": "accept-quit-autocomplete",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "submit-quit",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "sleep",
+          "ms": 500
+        }
+      ]
+    },
+    {
+      "id": "tern-light-theme-welcome-and-layout",
+      "description": "Real headless tern serve light-theme verification: verifies welcome card & focused composer computed opacity>=0.99, non-collapsed bounding boxes, and 0 stylesheet errors in light mode.",
+      "theme": "light",
+      "width": 1280,
+      "height": 800,
+      "waitReadyNeedle": "community-packs.welcome",
+      "timeoutSec": 40,
+      "steps": [
+        {
+          "name": "wait-past-intro-animation",
+          "action": "sleep",
+          "ms": 1200
+        },
+        {
+          "name": "capture-light-welcome",
+          "action": "shot",
+          "text": "01-light-welcome"
+        },
+        {
+          "name": "assert-light-layout-opacity-and-rects",
+          "action": "assert_layout",
+          "layoutChecks": [
+            {
+              "pathContains": "div.sf-card-head>div.sf-head",
+              "minMatches": 1,
+              "minOpacity": 0.99,
+              "minWidth": 400,
+              "minHeight": 14
+            },
+            {
+              "pathContains": "div.sf-card-body>div.sf.sf-text",
+              "minMatches": 1,
+              "minOpacity": 0.99,
+              "minWidth": 400,
+              "minHeight": 14
+            },
+            {
+              "pathContains": "div.sf.sf-editor",
+              "pathExcludes": "sf-ed-",
+              "minMatches": 1,
+              "minOpacity": 0.99,
+              "minWidth": 400,
+              "minHeight": 30
+            }
+          ]
+        },
+        {
+          "name": "assert-light-tsp-zero-css-errors",
+          "action": "assert_tsp",
+          "requireZeroStylesheetErrors": true,
+          "tspContains": [
+            "community-packs.welcome",
+            "pig-community-packs v0.1.0",
+            "community-packs.composer",
+            "community-packs.footer"
+          ]
+        },
+        {
+          "name": "type-quit",
+          "action": "type",
+          "text": "/quit"
+        },
+        {
+          "name": "accept-quit-autocomplete",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "submit-quit",
+          "action": "key",
+          "text": "Enter"
+        },
+        {
+          "name": "wait-clean-exit",
+          "action": "sleep",
+          "ms": 500
+        }
+      ]
+    }
+  ]
+}

@@ -1,24 +1,29 @@
 package pigplanmode
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
-	"github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/Pi-in-Go/PiG/extensions/sdk"
 )
 
 const (
-	statusKey  = "pig-plan-mode"
-	outputType = "pig-plan-mode-output"
+	statusKey                   = "pig-plan-mode"
+	outputType                  = "pig-plan-mode-output"
+	planModeQuestionToolName    = "plan_mode_question"
+	planModeCompleteToolName    = "plan_mode_complete"
+	planModeCompleteToolVersion = 1
 )
 
 type planRuntime struct {
 	mu          sync.RWMutex
 	active      bool
 	explanation string
+	latestPlan  string
 	steps       []PlanStep
 	mutexStore  *MutexStore
 }
@@ -90,17 +95,23 @@ func (r *planRuntime) registerLifecycle(ext *sdk.Extension) {
 		return nil, nil
 	})
 
-	// Block mutating tool calls while read-only plan mode is active.
+	// Block plan-only helper tools when inactive and mutating tools while read-only plan mode is active.
 	ext.OnEvent(sdk.EventToolCall, func(_ sdk.Context, data map[string]any) (any, error) {
+		toolName := strVal(data, "toolName")
+		if toolName == "" {
+			toolName = strVal(data, "name")
+		}
 		r.mu.RLock()
 		active := r.active
 		r.mu.RUnlock()
 		if !active {
+			if toolName == planModeQuestionToolName || toolName == planModeCompleteToolName {
+				return map[string]any{
+					"block":  true,
+					"reason": fmt.Sprintf("%s is only available while Plan mode is active.", toolName),
+				}, nil
+			}
 			return nil, nil
-		}
-		toolName := strVal(data, "toolName")
-		if toolName == "" {
-			toolName = strVal(data, "name")
 		}
 		if IsMutatingTool(toolName) {
 			return map[string]any{
@@ -206,17 +217,196 @@ func (r *planRuntime) registerTools(ext *sdk.Extension) {
 			}, nil
 		},
 	)
+
+	ext.Tool(
+		planModeQuestionToolName,
+		"Ask one to three structured questions only when the latest effective Plan contract explicitly says /plan mode is active.",
+		sdk.Schema{
+			"type":                 "object",
+			"additionalProperties": false,
+			"required":             []string{"questions"},
+			"properties": map[string]any{
+				"questions": map[string]any{
+					"type":        "array",
+					"minItems":    1,
+					"maxItems":    3,
+					"description": "Questions to show the user. Prefer 1 and do not exceed 3.",
+					"items": map[string]any{
+						"type":                 "object",
+						"additionalProperties": false,
+						"required":             []string{"id", "header", "question", "options"},
+						"properties": map[string]any{
+							"id": map[string]any{
+								"type":        "string",
+								"description": "Stable identifier for mapping answers (snake_case).",
+							},
+							"header": map[string]any{
+								"type":        "string",
+								"description": "Short header label shown in the UI (12 or fewer chars).",
+							},
+							"question": map[string]any{
+								"type":        "string",
+								"description": "Single-sentence prompt shown to the user.",
+							},
+							"options": map[string]any{
+								"type":        "array",
+								"minItems":    2,
+								"maxItems":    4,
+								"description": "Provide 2-4 mutually exclusive choices.",
+								"items": map[string]any{
+									"type":                 "object",
+									"additionalProperties": false,
+									"required":             []string{"label", "description"},
+									"properties": map[string]any{
+										"label": map[string]any{
+											"type":        "string",
+											"description": "Plain-text label (1-5 words).",
+										},
+										"description": map[string]any{
+											"type":        "string",
+											"description": "One short sentence explaining impact/tradeoff if selected.",
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			r.mu.RLock()
+			active := r.active
+			r.mu.RUnlock()
+			if !active {
+				return planModeQuestionCancelledResult(nil, "plan_mode_inactive", "Error: plan_mode_question is only available while Plan mode is active."), nil
+			}
+			questions, err := ParsePlanModeQuestions(params)
+			if err != nil {
+				return planModeQuestionCancelledResult(nil, "invalid_input", "Error: "+err.Error()), nil
+			}
+			if !ctx.HasUI() {
+				return planModeQuestionCancelledResult(questions, "ui_unavailable", "Unable to ask Plan-mode questions because interactive UI is not available."), nil
+			}
+			answers := make([]PlanModeQuestionAnswer, 0, len(questions))
+			for _, q := range questions {
+				labels := make([]string, len(q.Options))
+				for i, opt := range q.Options {
+					labels[i] = opt.Label + " — " + opt.Description
+				}
+				answer, ok, err := ctx.Select(q.Header+": "+q.Question, labels)
+				choice, _ := answer.(string)
+				if err != nil || !ok || strings.TrimSpace(choice) == "" {
+					return planModeQuestionCancelledResult(questions, "cancelled", "User cancelled the Plan-mode question prompt."), nil
+				}
+				ansLabel := choice
+				var optIdx *int
+				for i, lbl := range labels {
+					if lbl == choice {
+						ansLabel = q.Options[i].Label
+						idx := i + 1
+						optIdx = &idx
+						break
+					}
+				}
+				answers = append(answers, PlanModeQuestionAnswer{
+					ID:          q.ID,
+					Header:      q.Header,
+					Question:    q.Question,
+					Answer:      ansLabel,
+					WasCustom:   optIdx == nil,
+					OptionIndex: optIdx,
+				})
+			}
+			payload, _ := json.MarshalIndent(map[string]any{
+				"cancelled": false,
+				"answers":   answers,
+			}, "", "  ")
+			return sdk.ToolResult{
+				Content: string(payload),
+				Details: map[string]any{
+					"cancelled": false,
+					"questions": questions,
+					"answers":   answers,
+				},
+			}, nil
+		},
+	)
+
+	ext.Tool(
+		planModeCompleteToolName,
+		"Submit a decision-ready plan only when the latest effective Plan contract explicitly says /plan mode is active.",
+		sdk.Schema{
+			"type":                 "object",
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"plan": map[string]any{
+					"type":        "string",
+					"description": "The complete decision-ready Markdown for read-only workflows.",
+				},
+			},
+		},
+		func(ctx sdk.Context, params map[string]any) (any, error) {
+			r.mu.RLock()
+			active := r.active
+			r.mu.RUnlock()
+			if !active {
+				return sdk.ToolResult{
+					Content: "plan_mode_complete is only available while Plan mode is active.",
+					IsError: true,
+				}, nil
+			}
+			plan, err := ValidatePlanCompletion(params)
+			if err != nil {
+				return sdk.ToolResult{Content: err.Error(), IsError: true}, nil
+			}
+			r.mu.Lock()
+			r.latestPlan = plan
+			r.mu.Unlock()
+			r.publishStatus(ctx)
+			return sdk.ToolResult{
+				Content: "**Proposed Plan**\n\n" + plan,
+				Details: map[string]any{
+					"version": planModeCompleteToolVersion,
+					"source":  planModeCompleteToolName,
+					"plan":    plan,
+				},
+			}, nil
+		},
+	)
+}
+
+func planModeQuestionCancelledResult(questions []PlanModeQuestion, reason, message string) sdk.ToolResult {
+	if questions == nil {
+		questions = []PlanModeQuestion{}
+	}
+	payload, _ := json.MarshalIndent(map[string]any{
+		"cancelled": true,
+		"reason":    reason,
+		"message":   message,
+	}, "", "  ")
+	return sdk.ToolResult{
+		Content: string(payload),
+		Details: map[string]any{
+			"cancelled": true,
+			"reason":    reason,
+			"questions": questions,
+		},
+	}
 }
 
 func (r *planRuntime) registerCommands(ext *sdk.Extension) {
 	ext.RegisterCommand("plan", sdk.CommandOptions{
-		Description: "Read-only planning collaboration mode: /plan [on|off|toggle|status|clear]",
+		Description: "Read-only planning collaboration mode: /plan [on|start|off|exit|toggle|status|show|clear]",
 		GetArgumentCompletions: func(prefix string) ([]sdk.AutocompleteItem, error) {
 			items := []sdk.AutocompleteItem{
 				{Value: "on", Description: "Enable read-only plan mode and acquire workflow mutex"},
+				{Value: "start", Description: "Alias for /plan on"},
 				{Value: "off", Description: "Disable plan mode and release workflow mutex"},
+				{Value: "exit", Description: "Alias for /plan off"},
 				{Value: "toggle", Description: "Toggle plan mode on/off"},
 				{Value: "status", Description: "Show plan mode status, mutex state, and steps"},
+				{Value: "show", Description: "Show the latest completed plan or recorded steps"},
 				{Value: "clear", Description: "Clear recorded plan steps"},
 			}
 			p := strings.ToLower(strings.TrimSpace(prefix))
@@ -245,9 +435,9 @@ func (r *planRuntime) handlePlanCommand(ctx sdk.Context, args string) error {
 	}
 
 	switch sub {
-	case "on":
+	case "on", "start":
 		return r.setPlanMode(ctx, true)
-	case "off":
+	case "off", "exit":
 		return r.setPlanMode(ctx, false)
 	case "toggle":
 		r.mu.RLock()
@@ -258,9 +448,21 @@ func (r *planRuntime) handlePlanCommand(ctx sdk.Context, args string) error {
 		r.mu.Lock()
 		r.steps = nil
 		r.explanation = ""
+		r.latestPlan = ""
 		r.mu.Unlock()
 		r.publishStatus(ctx)
 		return sendOutput(ctx, "Plan steps cleared.")
+	case "show":
+		r.mu.RLock()
+		latest := r.latestPlan
+		active := r.active
+		expl := r.explanation
+		steps := append([]PlanStep(nil), r.steps...)
+		r.mu.RUnlock()
+		if latest != "" {
+			return sendOutput(ctx, "**Proposed Plan**\n\n"+latest)
+		}
+		return sendOutput(ctx, FormatPlan(active, expl, steps))
 	case "status":
 		r.mu.RLock()
 		active := r.active
@@ -277,7 +479,7 @@ func (r *planRuntime) handlePlanCommand(ctx sdk.Context, args string) error {
 		}
 		return sendOutput(ctx, out)
 	default:
-		return sendOutput(ctx, "Usage: /plan [on|off|toggle|status|clear]")
+		return sendOutput(ctx, "Usage: /plan [on|start|off|exit|toggle|status|show|clear]")
 	}
 }
 

@@ -15,7 +15,7 @@
 
 ---
 
-`pig-community-packs` packages three community Pi extensions ported to Go for [PiG](https://github.com/MichaelKinsy/PiG), installable individually or fused into one Piglet binary.
+`pig-community-packs` packages three community Pi extensions ported to Go for [PiG](https://github.com/Pi-in-Go/PiG), installable individually or fused into one Piglet binary.
 
 ## Packages
 

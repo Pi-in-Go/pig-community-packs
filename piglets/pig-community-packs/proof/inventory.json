@@ -2,9 +2,33 @@
   "schemaVersion": 1,
   "upstream": {
     "name": "pi-community-packs (pi-sleep-agent + @narumitw/pi-plan-mode + pi-btw)",
-    "version": "0.1.0",
-    "repoUrl": "https://github.com/Pi-in-Go/pig-community-packs",
-    "commit": "wave-3b"
+    "version": "pi-sleep-agent@0.8.29 + @narumitw/pi-plan-mode@0.66.2 + pi-btw@0.10.1",
+    "repoUrl": "https://github.com/aydinnyunus/sleep",
+    "commit": "bae993918d7d01a418876ca635455b2d659f4b3b",
+    "upstreams": [
+      {
+        "name": "pi-sleep-agent",
+        "version": "0.8.29",
+        "repoUrl": "https://github.com/aydinnyunus/sleep",
+        "commit": "bae993918d7d01a418876ca635455b2d659f4b3b",
+        "license": "MIT"
+      },
+      {
+        "name": "@narumitw/pi-plan-mode",
+        "version": "0.66.2",
+        "repoUrl": "https://github.com/narumiruna/pi-extensions",
+        "directory": "packages/pi-plan-mode",
+        "commit": "95371c972ae41ddde9808e6293f669b9f814024a",
+        "license": "MIT"
+      },
+      {
+        "name": "pi-btw",
+        "version": "0.10.1",
+        "repoUrl": "https://github.com/dbachelder/pi-btw",
+        "commit": "fc34d9222aaf2c1dbd2c198ba6566024e72448d2",
+        "license": "MIT"
+      }
+    ]
   },
   "items": [
     { "id": "sleep:t0-capture-redaction", "category": "memory", "name": "T0 auto-capture with secret redaction", "upstreamRef": "pi-sleep-agent/t0-capture" },

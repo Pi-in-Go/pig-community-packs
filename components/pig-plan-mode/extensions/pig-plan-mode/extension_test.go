@@ -364,3 +364,99 @@ func TestPlanModeBlocksMutatingToolsAndTracksSteps(t *testing.T) {
 		t.Fatalf("expected cleared plan, got %q", out)
 	}
 }
+
+func TestPlanModeQuestionAndCompleteToolsAndAliases(t *testing.T) {
+	pigHome := t.TempDir()
+	t.Setenv("PIG_HOME", pigHome)
+	h, cleanup := startPlanHarness(t, t.TempDir())
+	defer cleanup()
+
+	h.sendReq("ev-start", map[string]any{
+		"method": "event", "event": "session_start", "handler_id": h.handlers["session_start"], "args": map[string]any{},
+	})
+
+	extractBlockReason := func(res map[string]any) (bool, string) {
+		if b, _ := res["block"].(bool); b {
+			r, _ := res["reason"].(string)
+			return true, r
+		}
+		if inner, ok := res["_pigToolCallResult"].(map[string]any); ok {
+			b, _ := inner["block"].(bool)
+			r, _ := inner["reason"].(string)
+			return b, r
+		}
+		return false, ""
+	}
+
+	// While Plan mode is inactive, plan_mode_question and plan_mode_complete must be blocked on EventToolCall.
+	for _, tn := range []string{"plan_mode_question", "plan_mode_complete"} {
+		res := h.sendReq("tc-inactive-"+tn, map[string]any{
+			"method": "event", "event": "tool_call", "handler_id": h.handlers["tool_call"],
+			"args": map[string]any{"toolName": tn, "input": map[string]any{}},
+		})
+		blocked, reason := extractBlockReason(res)
+		wantReason := tn + " is only available while Plan mode is active."
+		if !blocked || reason != wantReason {
+			t.Fatalf("expected %s blocked with %q, got blocked=%v reason=%q", tn, wantReason, blocked, reason)
+		}
+	}
+
+	// Enable via upstream alias /plan start.
+	h.sendReq("cmd-start", map[string]any{"method": "command", "tool": "plan", "args": "start"})
+	if !strings.Contains(h.lastOutput(), "Plan mode enabled") {
+		t.Fatalf("unexpected /plan start output: %q", h.lastOutput())
+	}
+
+	// While active, plan_mode_question and plan_mode_complete are allowed on EventToolCall.
+	for _, tn := range []string{"plan_mode_question", "plan_mode_complete"} {
+		res := h.sendReq("tc-active-"+tn, map[string]any{
+			"method": "event", "event": "tool_call", "handler_id": h.handlers["tool_call"],
+			"args": map[string]any{"toolName": tn, "input": map[string]any{}},
+		})
+		if blocked, _ := extractBlockReason(res); blocked {
+			t.Fatalf("expected %s to be allowed while active, got %+v", tn, res)
+		}
+	}
+
+	// Invalid plan_mode_question returns invalid_input JSON payload.
+	qBad := h.sendReq("tool-q-bad", map[string]any{
+		"method": "tool_call", "tool": "plan_mode_question", "tool_call_id": "tc-q-bad",
+		"args": map[string]any{"questions": []any{}},
+	})
+	if content, _ := qBad["content"].(string); !strings.Contains(content, `"invalid_input"`) {
+		t.Fatalf("expected invalid_input for empty questions, got %+v", qBad)
+	}
+
+	// Empty plan_mode_complete fails.
+	cBad := h.sendReq("tool-c-bad", map[string]any{
+		"method": "tool_call", "tool": "plan_mode_complete", "tool_call_id": "tc-c-bad",
+		"args": map[string]any{"plan": "   "},
+	})
+	if isErr, _ := cBad["is_error"].(bool); !isErr {
+		t.Fatalf("expected empty plan_mode_complete to error, got %+v", cBad)
+	}
+
+	// Valid plan_mode_complete stores plan and formats Proposed Plan.
+	cOk := h.sendReq("tool-c-ok", map[string]any{
+		"method": "tool_call", "tool": "plan_mode_complete", "tool_call_id": "tc-c-ok",
+		"args": map[string]any{"plan": "1. Inspect\n2. Verify"},
+	})
+	if isErr, _ := cOk["is_error"].(bool); isErr {
+		t.Fatalf("plan_mode_complete failed: %+v", cOk)
+	}
+	if content, _ := cOk["content"].(string); !strings.Contains(content, "**Proposed Plan**") || !strings.Contains(content, "1. Inspect") {
+		t.Fatalf("unexpected plan_mode_complete content: %+v", cOk)
+	}
+
+	// /plan show renders the stored completed plan.
+	h.sendReq("cmd-show", map[string]any{"method": "command", "tool": "plan", "args": "show"})
+	if !strings.Contains(h.lastOutput(), "**Proposed Plan**") || !strings.Contains(h.lastOutput(), "2. Verify") {
+		t.Fatalf("unexpected /plan show output: %q", h.lastOutput())
+	}
+
+	// Disable via upstream alias /plan exit.
+	h.sendReq("cmd-exit", map[string]any{"method": "command", "tool": "plan", "args": "exit"})
+	if !strings.Contains(h.lastOutput(), "Plan mode disabled") {
+		t.Fatalf("unexpected /plan exit output: %q", h.lastOutput())
+	}
+}

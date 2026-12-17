@@ -6,6 +6,10 @@ build:
   extensionRealization: fused
   targets: [darwin/arm64, linux/amd64]
 
+slots:
+  frontend:
+    member: ./frontend
+
 tools: [read, bash, edit, write, grep, find, ls]
 
 packages:

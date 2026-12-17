@@ -7,8 +7,14 @@
     {
       "id": "sleep:t0-capture-redaction",
       "status": "PORTED",
-      "code": [{ "file": "components/pig-sleep/extensions/pig-sleep/store.go", "symbol": "RedactSecrets" }],
-      "unitTests": [{ "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestSecretRedaction" }],
+      "code": [
+        { "file": "components/pig-sleep/extensions/pig-sleep/store.go", "symbol": "RedactSecrets" },
+        { "file": "components/pig-sleep/extensions/pig-sleep/store.go", "symbol": "IsPipelinePayload" }
+      ],
+      "unitTests": [
+        { "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestSecretRedaction" },
+        { "file": "components/pig-sleep/extensions/pig-sleep/extension_test.go", "symbol": "TestPipelinePayloadGuardAndQuotedNotePreservation" }
+      ],
       "proofCases": ["e2e/sleep-remember-and-update-plan"]
     },
     {

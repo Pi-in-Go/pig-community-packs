@@ -103,6 +103,15 @@ var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|secret[_-]?key|client[_-]?secret|password|passwd|private[_-]?key)\s*([:=])\s*["']?[A-Za-z0-9\-._~+/=]{8,}["']?`),
 }
 
+var pipelinePayloadPattern = regexp.MustCompile(`^(?:<provisional-memory(?:[\s>]|$)|<sleep-internal-instructions(?:[\s>]|$)|<instructions>\s*(?:#\s*|You are the )?(?:Sleep consolidation|Replay task runner|Contradiction adjudicator)\b|## Approved Persistent Memories \(pig-sleep T2\))`)
+
+// IsPipelinePayload reports whether text is internal Sleep/memory scaffolding
+// rather than a real user or agent observation. Notes that merely quote a
+// marker later in the text return false.
+func IsPipelinePayload(text string) bool {
+	return pipelinePayloadPattern.MatchString(strings.TrimSpace(text))
+}
+
 // RedactSecrets strips API keys, Bearer tokens, private key blocks, and
 // credential assignments before anything is persisted to disk.
 func RedactSecrets(input string) string {
@@ -147,6 +156,9 @@ func (s *MemoryStore) AppendT0(cap T0Capture) (T0Capture, error) {
 	cap.Summary = strings.TrimSpace(RedactSecrets(cap.Summary))
 	if cap.Summary == "" {
 		return T0Capture{}, errors.New("empty capture summary")
+	}
+	if IsPipelinePayload(cap.Summary) {
+		return T0Capture{}, errors.New("internal sleep payload, not memory")
 	}
 	if len(cap.Summary) > 1200 {
 		cap.Summary = cap.Summary[:1200] + "..."
@@ -283,6 +295,9 @@ func (s *MemoryStore) AddT1(kind MemoryKind, topic, content string, confidence f
 	if cleanContent == "" {
 		return MemoryEntry{}, false, errors.New("memory content must not be empty")
 	}
+	if IsPipelinePayload(cleanContent) {
+		return MemoryEntry{}, false, errors.New("internal sleep payload, not memory")
+	}
 	cleanTopic := strings.TrimSpace(RedactSecrets(topic))
 	if cleanTopic == "" {
 		cleanTopic = inferTopic(cleanContent)
@@ -386,7 +401,7 @@ func (s *MemoryStore) Dream() (DreamReport, error) {
 		changedT0 = true
 
 		summary := strings.TrimSpace(RedactSecrets(t0[i].Summary))
-		if summary == "" {
+		if summary == "" || IsPipelinePayload(summary) {
 			continue
 		}
 		kind := classifyKind(summary)
@@ -445,13 +460,13 @@ func (s *MemoryStore) Dream() (DreamReport, error) {
 		report.AddedT1++
 	}
 
+	if err := s.saveEntriesLocked(s.t1Path(), t1); err != nil {
+		return report, err
+	}
 	if changedT0 {
 		if err := s.saveT0Locked(t0); err != nil {
 			return report, err
 		}
-	}
-	if err := s.saveEntriesLocked(s.t1Path(), t1); err != nil {
-		return report, err
 	}
 	return report, nil
 }
@@ -598,12 +613,21 @@ func FormatT2SystemContext(entries []MemoryEntry) string {
 	})
 	var b strings.Builder
 	b.WriteString("## Approved Persistent Memories (pig-sleep T2)\n")
+	count := 0
 	for _, m := range sorted {
+		content := strings.TrimSpace(m.Content)
+		if content == "" || IsPipelinePayload(content) {
+			continue
+		}
 		b.WriteString("- [")
 		b.WriteString(string(m.Kind))
 		b.WriteString("] ")
-		b.WriteString(m.Content)
+		b.WriteString(content)
 		b.WriteByte('\n')
+		count++
+	}
+	if count == 0 {
+		return ""
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
