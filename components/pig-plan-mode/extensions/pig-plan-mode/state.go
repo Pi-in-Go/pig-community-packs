@@ -69,8 +69,8 @@ func IsMutatingTool(toolName string) bool {
 	if mutatingTools[n] {
 		return true
 	}
-	// Prefix/suffix heuristic for custom mutating tools (never blocks update_plan or read-only tools).
-	if n == "update_plan" || n == "sleep_remember" {
+	// Prefix/suffix heuristic for custom mutating tools (never blocks plan/memory tools or read-only tools).
+	if n == "update_plan" || n == "sleep_remember" || n == "plan_mode_question" || n == "plan_mode_complete" {
 		return false
 	}
 	for _, prefix := range []string{"write_", "edit_", "delete_", "remove_", "patch_", "exec_", "run_shell"} {
@@ -282,6 +282,111 @@ func atomicWriteMutex(path string, data []byte, perm os.FileMode) error {
 		}
 	}
 	return nil
+}
+
+// PlanModeMaxChars matches @narumitw/pi-plan-mode PLAN_MODE_MAX_CHARS.
+const PlanModeMaxChars = 50000
+
+// PlanModeQuestionOption is one selectable option in plan_mode_question.
+type PlanModeQuestionOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
+
+// PlanModeQuestion is one structured question in plan_mode_question.
+type PlanModeQuestion struct {
+	ID       string                   `json:"id"`
+	Header   string                   `json:"header"`
+	Question string                   `json:"question"`
+	Options  []PlanModeQuestionOption `json:"options"`
+}
+
+// PlanModeQuestionAnswer is one answered question returned by plan_mode_question.
+type PlanModeQuestionAnswer struct {
+	ID          string `json:"id"`
+	Header      string `json:"header"`
+	Question    string `json:"question"`
+	Answer      string `json:"answer"`
+	WasCustom   bool   `json:"wasCustom"`
+	OptionIndex *int   `json:"optionIndex,omitempty"`
+}
+
+// ParsePlanModeQuestions validates and normalizes plan_mode_question parameters
+// matching upstream @narumitw/pi-plan-mode's normalizePlanModeQuestionParams.
+func ParsePlanModeQuestions(params map[string]any) ([]PlanModeQuestion, error) {
+	if params == nil {
+		return nil, errors.New("questions must be an array")
+	}
+	rawList, ok := params["questions"].([]any)
+	if !ok {
+		return nil, errors.New("questions must be an array")
+	}
+	if len(rawList) < 1 || len(rawList) > 3 {
+		return nil, errors.New("questions must contain 1-3 items")
+	}
+	out := make([]PlanModeQuestion, 0, len(rawList))
+	for qi, rawQ := range rawList {
+		qm, ok := rawQ.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("question %d must be an object", qi+1)
+		}
+		id := strings.TrimSpace(strVal(qm, "id"))
+		header := strings.TrimSpace(strVal(qm, "header"))
+		question := strings.TrimSpace(strVal(qm, "question"))
+		if id == "" || header == "" || question == "" {
+			return nil, fmt.Errorf("question %d requires non-empty id, header, and question", qi+1)
+		}
+		rawOpts, ok := qm["options"].([]any)
+		if !ok {
+			return nil, fmt.Errorf("question %d options must be an array", qi+1)
+		}
+		if len(rawOpts) < 2 || len(rawOpts) > 4 {
+			return nil, fmt.Errorf("question %d options must contain 2-4 items", qi+1)
+		}
+		opts := make([]PlanModeQuestionOption, 0, len(rawOpts))
+		for oi, rawO := range rawOpts {
+			om, ok := rawO.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("question %d option %d must be an object", qi+1, oi+1)
+			}
+			label := strings.TrimSpace(strVal(om, "label"))
+			if label == "" {
+				return nil, fmt.Errorf("question %d option %d requires a label", qi+1, oi+1)
+			}
+			desc := strings.TrimSpace(strVal(om, "description"))
+			if desc == "" {
+				return nil, fmt.Errorf("question %d option %d requires a description", qi+1, oi+1)
+			}
+			opts = append(opts, PlanModeQuestionOption{Label: label, Description: desc})
+		}
+		out = append(out, PlanModeQuestion{
+			ID:       id,
+			Header:   header,
+			Question: question,
+			Options:  opts,
+		})
+	}
+	return out, nil
+}
+
+// ValidatePlanCompletion validates plan_mode_complete input text matching upstream
+// @narumitw/pi-plan-mode's normalizePlanModeCompletion.
+func ValidatePlanCompletion(params map[string]any) (string, error) {
+	if params == nil {
+		return "", errors.New("plan must be a string")
+	}
+	raw, ok := params["plan"].(string)
+	if !ok {
+		return "", errors.New("plan must be a string")
+	}
+	plan := strings.TrimSpace(raw)
+	if plan == "" {
+		return "", errors.New("plan must not be empty")
+	}
+	if len(plan) > PlanModeMaxChars {
+		return "", fmt.Errorf("plan must not exceed %d characters", PlanModeMaxChars)
+	}
+	return plan, nil
 }
 
 func strVal(m map[string]any, key string) string {

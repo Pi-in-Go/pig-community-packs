@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MichaelKinsy/PiG/extensions/sdk"
+	"github.com/Pi-in-Go/PiG/extensions/sdk"
 )
 
 const (
@@ -95,12 +95,15 @@ func (r *sleepRuntime) registerLifecycle(ext *sdk.Extension) {
 
 	// Automatic T0 observation capture on turn_end with secret redaction.
 	ext.OnEvent(sdk.EventTurnEnd, func(ctx sdk.Context, data map[string]any) (any, error) {
+		if os.Getenv("SLEEP_LLM_INVOKED") == "1" {
+			return nil, nil
+		}
 		st, err := r.resolveStore(ctx)
 		if err != nil {
 			return nil, nil
 		}
 		summary, tools := extractTurnObservation(data)
-		if summary == "" {
+		if summary == "" || IsPipelinePayload(summary) {
 			return nil, nil
 		}
 		sessionID, _ := ctx.GetSessionID()

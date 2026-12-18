@@ -5,9 +5,9 @@
 ## Upstream Pin
 
 - **Name:** `pi-community-packs (pi-sleep-agent + @narumitw/pi-plan-mode + pi-btw)`
-- **Version:** `0.1.0`
-- **Repo:** https://github.com/Pi-in-Go/pig-community-packs
-- **Commit:** `wave-3b`
+- **Version:** `pi-sleep-agent@0.8.29 + @narumitw/pi-plan-mode@0.66.2 + pi-btw@0.10.1`
+- **Repo:** https://github.com/aydinnyunus/sleep
+- **Commit:** `bae993918d7d01a418876ca635455b2d659f4b3b`
 
 ## Summary
 
@@ -39,7 +39,7 @@
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
-| `sleep:t0-capture-redaction` | T0 auto-capture with secret redaction | `PORTED` | `runtime-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:RedactSecrets` | `e2e/sleep-remember-and-update-plan`; `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestSecretRedaction` |
+| `sleep:t0-capture-redaction` | T0 auto-capture with secret redaction | `PORTED` | `runtime-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:RedactSecrets`, `components/pig-sleep/extensions/pig-sleep/store.go:IsPipelinePayload` | `e2e/sleep-remember-and-update-plan`; `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestSecretRedaction`; `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestPipelinePayloadGuardAndQuotedNotePreservation` |
 | `sleep:t1-dream-distill` | T1 dream distillation with deduplication and contradiction detection | `PORTED` | `unit-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:Dream` | `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestMemoryStoreT0T1T2LifecycleAndContradictions` |
 | `sleep:t2-approve-inject` | T2 approved memory system prompt injection | `PORTED` | `unit-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:FormatT2SystemContext` | `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestMemoryStoreT0T1T2LifecycleAndContradictions` |
 
