@@ -22,8 +22,18 @@
 | Package | Upstream | Purpose |
 | --- | --- | --- |
 | `components/pig-sleep` | `pi-sleep-agent` | Three-tier reviewable memory lifecycle (`t0-capture`, `t1-provisional`, `t2-approved`), `/sleep`, and `sleep_remember` |
-| `components/pig-plan-mode` | `@narumitw/pi-plan-mode` | Read-only `/plan [on\|off\|toggle\|status\|clear]` mode that blocks mutating tools while active |
-| `components/pig-btw` | `pi-btw` | Isolated side-question commands (`/btw`, `/btw:ask`, `/btw:tangent`, `/btw:history`, `/btw:inject`, `/btw:clear`) |
+| `components/pig-plan-mode` | `@narumitw/pi-plan-mode` | Read-only `/plan [on\|off\|toggle\|status\|clear]` mode with reviewed read-only Bash commands, `PI_PLAN_MODE` startup, and structured questions |
+| `components/pig-btw` | `pi-btw` | Isolated side-question commands (`/btw`, `/btw:ask`, `/btw:tangent`, `/btw:history`, `/btw:inject`, `/btw:clear`) and remappable shortcut bindings |
+
+## Upstream pins and target
+
+Ported for `PiG 1.0.0` against `Pi-in-Go/PiG` `main` commit `0bb694b81fec37c898384b1b33948f79711cb67d` and Go SDK `github.com/Pi-in-Go/PiG/extensions/sdk` `v0.9.6`.
+
+| Package | Upstream version | Upstream commit |
+| --- | --- | --- |
+| `components/pig-sleep` | `pi-sleep-agent@0.8.31` | `95d741dd138feef47906c4af081597985a5403f4` |
+| `components/pig-plan-mode` | `@narumitw/pi-plan-mode@0.70.0` | `cd65882abdf70456c5bbc434dbcd2ac9d65f1ffc` |
+| `components/pig-btw` | `pi-btw@0.11.1` | `fbee10879d6d186ae18cb502511ce27c8c35d650` |
 
 ## Install a single package
 

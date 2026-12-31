@@ -68,7 +68,18 @@ func Extension() *sdk.Extension {
 
 func (r *planRuntime) registerLifecycle(ext *sdk.Extension) {
 	ext.OnEvent(sdk.EventSessionStart, func(ctx sdk.Context, _ map[string]any) (any, error) {
-		_ = r.resolveMutexStore(ctx)
+		ms := r.resolveMutexStore(ctx)
+		if startsInPlanMode() {
+			sid, _ := ctx.GetSessionID()
+			if err := ms.Acquire(sid, ctx.Cwd()); err != nil {
+				ctx.Notify("Plan mode could not start: "+err.Error(), "warning")
+			} else {
+				r.mu.Lock()
+				r.active = true
+				r.mu.Unlock()
+				ctx.Notify("Plan mode enabled. Project files remain read-only.", "info")
+			}
+		}
 		r.publishStatus(ctx)
 		return nil, nil
 	})
@@ -112,6 +123,15 @@ func (r *planRuntime) registerLifecycle(ext *sdk.Extension) {
 				}, nil
 			}
 			return nil, nil
+		}
+		if toolName == "bash" {
+			if IsSafeBashCommand(extractToolCommand(data)) {
+				return nil, nil
+			}
+			return map[string]any{
+				"block":  true,
+				"reason": "plan mode is active (read-only): bash is limited to reviewed read-only commands. Use read-only tools or run /plan off to allow edits.",
+			}, nil
 		}
 		if IsMutatingTool(toolName) {
 			return map[string]any{
@@ -220,7 +240,7 @@ func (r *planRuntime) registerTools(ext *sdk.Extension) {
 
 	ext.Tool(
 		planModeQuestionToolName,
-		"Ask one to three structured questions only when the latest effective Plan contract explicitly says /plan mode is active.",
+		"Ask structured questions only when the latest effective Plan contract explicitly says /plan mode is active.",
 		sdk.Schema{
 			"type":                 "object",
 			"additionalProperties": false,
@@ -229,8 +249,7 @@ func (r *planRuntime) registerTools(ext *sdk.Extension) {
 				"questions": map[string]any{
 					"type":        "array",
 					"minItems":    1,
-					"maxItems":    3,
-					"description": "Questions to show the user. Prefer 1 and do not exceed 3.",
+					"description": "Group independent questions in one call. Ask prerequisites before dependent questions.",
 					"items": map[string]any{
 						"type":                 "object",
 						"additionalProperties": false,
@@ -286,7 +305,7 @@ func (r *planRuntime) registerTools(ext *sdk.Extension) {
 				return planModeQuestionCancelledResult(nil, "invalid_input", "Error: "+err.Error()), nil
 			}
 			if !ctx.HasUI() {
-				return planModeQuestionCancelledResult(questions, "ui_unavailable", "Unable to ask Plan-mode questions because interactive UI is not available."), nil
+				return planModeQuestionCancelledResult(questions, "ui_unavailable", "Interactive UI is unavailable."), nil
 			}
 			answers := make([]PlanModeQuestionAnswer, 0, len(questions))
 			for _, q := range questions {
@@ -295,9 +314,12 @@ func (r *planRuntime) registerTools(ext *sdk.Extension) {
 					labels[i] = opt.Label + " — " + opt.Description
 				}
 				answer, ok, err := ctx.Select(q.Header+": "+q.Question, labels)
+				if err != nil {
+					return planModeQuestionFailedResult(questions, "questionnaire_failed"), nil
+				}
 				choice, _ := answer.(string)
-				if err != nil || !ok || strings.TrimSpace(choice) == "" {
-					return planModeQuestionCancelledResult(questions, "cancelled", "User cancelled the Plan-mode question prompt."), nil
+				if !ok || strings.TrimSpace(choice) == "" {
+					return planModeQuestionCancelledResult(questions, "cancelled", "The Plan-mode questionnaire closed without answers."), nil
 				}
 				ansLabel := choice
 				var optIdx *int
@@ -318,18 +340,7 @@ func (r *planRuntime) registerTools(ext *sdk.Extension) {
 					OptionIndex: optIdx,
 				})
 			}
-			payload, _ := json.MarshalIndent(map[string]any{
-				"cancelled": false,
-				"answers":   answers,
-			}, "", "  ")
-			return sdk.ToolResult{
-				Content: string(payload),
-				Details: map[string]any{
-					"cancelled": false,
-					"questions": questions,
-					"answers":   answers,
-				},
-			}, nil
+			return planModeQuestionAnsweredResult(ctx, questions, answers), nil
 		},
 	)
 
@@ -374,6 +385,147 @@ func (r *planRuntime) registerTools(ext *sdk.Extension) {
 			}, nil
 		},
 	)
+}
+
+const planModeToolMaxBytes = 50 * 1024
+
+func startsInPlanMode() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("PI_PLAN_MODE"))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func extractToolCommand(data map[string]any) string {
+	if input, ok := data["input"].(map[string]any); ok {
+		if cmd, ok := input["command"].(string); ok {
+			return cmd
+		}
+	}
+	if args, ok := data["args"].(map[string]any); ok {
+		if cmd, ok := args["command"].(string); ok {
+			return cmd
+		}
+	}
+	return ""
+}
+
+func answerOverflowMessage(shown, total int) string {
+	missing := fmt.Sprintf("questions %d–%d", shown+1, total)
+	if shown+1 == total {
+		missing = fmt.Sprintf("question %d", total)
+	}
+	return "The model did not receive answers to " + missing + ". Review the full tool result and send a short summary of those answers to continue."
+}
+
+type compactQuestionAnswer struct {
+	Answer      string `json:"answer,omitempty"`
+	OptionIndex *int   `json:"optionIndex,omitempty"`
+	Note        string `json:"note,omitempty"`
+}
+
+type questionAnswerEnvelope struct {
+	Cancelled    bool                    `json:"cancelled"`
+	TotalAnswers int                     `json:"totalAnswers,omitempty"`
+	Answers      []compactQuestionAnswer `json:"answers"`
+	Truncated    bool                    `json:"truncated"`
+	Message      string                  `json:"message,omitempty"`
+}
+
+func planModeQuestionAnsweredResult(ctx sdk.Context, questions []PlanModeQuestion, answers []PlanModeQuestionAnswer) sdk.ToolResult {
+	if raw, err := json.Marshal(map[string]any{"cancelled": false, "answers": answers}); err == nil && len(raw) <= planModeToolMaxBytes {
+		return sdk.ToolResult{
+			Content: string(raw),
+			Details: map[string]any{
+				"cancelled": false,
+				"questions": questions,
+				"answers":   answers,
+			},
+		}
+	}
+
+	const message = "Answers in question order. optionIndex is one-based. Full answers are in the tool result details."
+	const warning = " Do not finalize or guess omitted decisions. Wait for the user to summarize the remaining answers."
+	envelope := questionAnswerEnvelope{
+		Cancelled:    false,
+		TotalAnswers: len(answers),
+		Answers:      []compactQuestionAnswer{},
+		Truncated:    false,
+		Message:      message + warning,
+	}
+	base, _ := json.Marshal(envelope)
+	remaining := planModeToolMaxBytes - len(base)
+	for _, a := range answers {
+		item := compactQuestionAnswer{Note: a.Note}
+		if a.OptionIndex == nil {
+			item.Answer = a.Answer
+		} else {
+			idx := *a.OptionIndex
+			item.OptionIndex = &idx
+		}
+		raw, _ := json.Marshal(item)
+		size := len(raw)
+		if len(envelope.Answers) > 0 {
+			size++
+		}
+		if size > remaining {
+			break
+		}
+		envelope.Answers = append(envelope.Answers, item)
+		remaining -= size
+	}
+	if len(envelope.Answers) == len(answers) {
+		envelope.Message = message
+		raw, _ := json.Marshal(envelope)
+		return sdk.ToolResult{
+			Content: string(raw),
+			Details: map[string]any{
+				"cancelled": false,
+				"questions": questions,
+				"answers":   answers,
+			},
+		}
+	}
+	shown := len(envelope.Answers)
+	envelope.Truncated = true
+	raw, _ := json.Marshal(envelope)
+	if ctx.HasUI() {
+		ctx.Notify(answerOverflowMessage(shown, len(answers)), "warning")
+	}
+	return sdk.ToolResult{
+		Content:   string(raw),
+		Terminate: true,
+		Details: map[string]any{
+			"cancelled":    false,
+			"questions":    questions,
+			"answers":      answers,
+			"shownAnswers": shown,
+		},
+	}
+}
+
+func planModeQuestionFailedResult(questions []PlanModeQuestion, reason string) sdk.ToolResult {
+	message := "The Plan-mode questionnaire failed. No user decision was recorded."
+	if reason == "invalid_response" {
+		message = "The Plan-mode questionnaire returned an empty or invalid answer."
+	}
+	payload, _ := json.MarshalIndent(map[string]any{
+		"reason":  reason,
+		"message": message,
+	}, "", "  ")
+	if questions == nil {
+		questions = []PlanModeQuestion{}
+	}
+	return sdk.ToolResult{
+		Content: string(payload),
+		IsError: true,
+		Details: map[string]any{
+			"reason":    reason,
+			"questions": questions,
+		},
+	}
 }
 
 func planModeQuestionCancelledResult(questions []PlanModeQuestion, reason, message string) sdk.ToolResult {

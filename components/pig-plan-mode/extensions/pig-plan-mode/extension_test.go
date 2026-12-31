@@ -66,19 +66,23 @@ type planWireEnv struct {
 }
 
 type planTestHost struct {
-	t        *testing.T
-	conn     net.Conn
-	writeMu  sync.Mutex
-	mu       sync.Mutex
-	respCh   map[string]chan planWireEnv
-	handlers map[string]int
-	outputs  []string
-	statuses map[string]string
-	done     chan struct{}
+	t            *testing.T
+	conn         net.Conn
+	writeMu      sync.Mutex
+	mu           sync.Mutex
+	respCh       map[string]chan planWireEnv
+	handlers     map[string]int
+	outputs      []string
+	statuses     map[string]string
+	selectChoice string
+	selectErr    bool
+	selectClosed bool
+	done         chan struct{}
 }
 
 func startPlanHarness(t *testing.T, cwd string) (*planTestHost, func()) {
 	t.Helper()
+	t.Setenv("PI_PLAN_MODE", "")
 	hostConn, extConn := net.Pipe()
 	ext := Extension()
 	errCh := make(chan error, 1)
@@ -199,6 +203,20 @@ func (h *planTestHost) handleCall(id, method string, args map[string]any) {
 		h.mu.Unlock()
 	case "getSessionID":
 		res = map[string]any{"sessionId": "plan-test-session"}
+	case "ui.select":
+		h.mu.Lock()
+		choice, closed, failed := h.selectChoice, h.selectClosed, h.selectErr
+		h.mu.Unlock()
+		if failed {
+			cr, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "host dialog failed"}})
+			h.writeFrame(planWireEnv{Type: "call_result", ID: id, CallResult: cr})
+			return
+		}
+		if closed {
+			res = map[string]any{"ok": false}
+		} else {
+			res = map[string]any{"ok": true, "selected": choice}
+		}
 	}
 	raw, _ := json.Marshal(res)
 	cr, _ := json.Marshal(map[string]any{"result": json.RawMessage(raw)})
@@ -459,4 +477,176 @@ func TestPlanModeQuestionAndCompleteToolsAndAliases(t *testing.T) {
 	if !strings.Contains(h.lastOutput(), "Plan mode disabled") {
 		t.Fatalf("unexpected /plan exit output: %q", h.lastOutput())
 	}
+}
+
+func TestPlanModeStartsFromEnvAndAllowsReadOnlyBash(t *testing.T) {
+	pigHome := t.TempDir()
+	t.Setenv("PIG_HOME", pigHome)
+	h, cleanup := startPlanHarness(t, t.TempDir())
+	defer cleanup()
+	t.Setenv("PI_PLAN_MODE", "1")
+
+	h.sendReq("ev-start", map[string]any{
+		"method": "event", "event": "session_start", "handler_id": h.handlers["session_start"], "args": map[string]any{},
+	})
+	h.sendReq("cmd-status", map[string]any{"method": "command", "tool": "plan", "args": "status"})
+	if out := h.lastOutput(); !strings.Contains(out, "Plan Mode: ON") {
+		t.Fatalf("expected PI_PLAN_MODE to start plan mode, got %q", out)
+	}
+
+	blocked := func(res map[string]any) bool {
+		if b, _ := res["block"].(bool); b {
+			return true
+		}
+		if inner, ok := res["_pigToolCallResult"].(map[string]any); ok {
+			b, _ := inner["block"].(bool)
+			return b
+		}
+		return false
+	}
+	safeRes := h.sendReq("tc-bash-safe", map[string]any{
+		"method": "event", "event": "tool_call", "handler_id": h.handlers["tool_call"],
+		"args": map[string]any{"toolName": "bash", "input": map[string]any{"command": "git status --short && git diff --check"}},
+	})
+	if blocked(safeRes) {
+		t.Fatalf("expected read-only bash command to be allowed, got %+v", safeRes)
+	}
+	dangerRes := h.sendReq("tc-bash-danger", map[string]any{
+		"method": "event", "event": "tool_call", "handler_id": h.handlers["tool_call"],
+		"args": map[string]any{"toolName": "bash", "input": map[string]any{"command": "rm -rf build"}},
+	})
+	if !blocked(dangerRes) {
+		t.Fatalf("expected mutating bash command to be blocked, got %+v", dangerRes)
+	}
+}
+
+func TestPlanModeQuestionRoutingFailureAndTruncation(t *testing.T) {
+	pigHome := t.TempDir()
+	t.Setenv("PIG_HOME", pigHome)
+	h, cleanup := startPlanHarness(t, t.TempDir())
+	defer cleanup()
+	h.sendReq("ev-start", map[string]any{
+		"method": "event", "event": "session_start", "handler_id": h.handlers["session_start"], "args": map[string]any{},
+	})
+	h.sendReq("cmd-start", map[string]any{"method": "command", "tool": "plan", "args": "start"})
+
+	// Question counts are uncapped; empty lists still fail with the new message.
+	if _, err := ParsePlanModeQuestions(map[string]any{"questions": []any{}}); err == nil || err.Error() != "questions must contain at least one item" {
+		t.Fatalf("unexpected empty questions error: %v", err)
+	}
+	batch := make([]any, 12)
+	for i := range batch {
+		batch[i] = map[string]any{
+			"id":       "q_" + string(rune('a'+i)),
+			"header":   "Scope",
+			"question": "Choose one?",
+			"options": []any{
+				map[string]any{"label": "A", "description": "first"},
+				map[string]any{"label": "B", "description": "second"},
+			},
+		}
+	}
+	if qs, err := ParsePlanModeQuestions(map[string]any{"questions": batch}); err != nil || len(qs) != 12 {
+		t.Fatalf("expected 12 questions accepted, got %d err=%v", len(qs), err)
+	}
+
+	h.mu.Lock()
+	h.selectChoice = "A — first"
+	h.mu.Unlock()
+	okRes := h.sendReq("call-q-ok", map[string]any{
+		"method": "tool_call", "tool": "plan_mode_question", "tool_call_id": "call-q-ok",
+		"args": map[string]any{"questions": batch},
+	})
+	if isErr, _ := okRes["is_error"].(bool); isErr {
+		t.Fatalf("unexpected question failure: %+v", okRes)
+	}
+	var okPayload map[string]any
+	_ = json.Unmarshal([]byte(strValOf(okRes, "content")), &okPayload)
+	if okPayload["cancelled"] != false || len(okPayload["answers"].([]any)) != 12 {
+		t.Fatalf("unexpected answers payload: %+v", okPayload)
+	}
+
+	// Host dialog errors are tool errors, not user cancellations.
+	h.mu.Lock()
+	h.selectErr = true
+	h.mu.Unlock()
+	failRes := h.sendReq("call-q-fail", map[string]any{
+		"method": "tool_call", "tool": "plan_mode_question", "tool_call_id": "call-q-fail",
+		"args": map[string]any{"questions": batch[:1]},
+	})
+	if isErr, _ := failRes["is_error"].(bool); !isErr || !strings.Contains(strValOf(failRes, "content"), "questionnaire_failed") {
+		t.Fatalf("expected questionnaire_failed tool error, got %+v", failRes)
+	}
+
+	// Closing without answers is still a cancellation.
+	h.mu.Lock()
+	h.selectErr = false
+	h.selectClosed = true
+	h.mu.Unlock()
+	cancelRes := h.sendReq("call-q-cancel", map[string]any{
+		"method": "tool_call", "tool": "plan_mode_question", "tool_call_id": "call-q-cancel",
+		"args": map[string]any{"questions": batch[:1]},
+	})
+	if isErr, _ := cancelRes["is_error"].(bool); isErr || !strings.Contains(strValOf(cancelRes, "content"), `"cancelled": true`) {
+		t.Fatalf("expected cancelled result, got %+v", cancelRes)
+	}
+
+	// Answers beyond Pi's tool byte budget are compacted, bounded, and flagged.
+	h.mu.Lock()
+	h.selectClosed = false
+	h.selectChoice = strings.Repeat("x", 4000)
+	h.mu.Unlock()
+	longBatch := make([]any, 80)
+	longQuestion := strings.Repeat("Format decision. ", 100)
+	for i := range longBatch {
+		longBatch[i] = map[string]any{
+			"id":       "long_" + string(rune('a'+i%26)),
+			"header":   "Format",
+			"question": longQuestion,
+			"options": []any{
+				map[string]any{"label": "A", "description": "first"},
+				map[string]any{"label": "B", "description": "second"},
+			},
+		}
+	}
+	truncRes := h.sendReq("call-q-long", map[string]any{
+		"method": "tool_call", "tool": "plan_mode_question", "tool_call_id": "call-q-long",
+		"args": map[string]any{"questions": longBatch},
+	})
+	content := strValOf(truncRes, "content")
+	if len(content) > planModeToolMaxBytes {
+		t.Fatalf("question content exceeded tool budget: %d bytes", len(content))
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(content), &payload); err != nil {
+		t.Fatalf("parse compact payload: %v (%q)", err, content)
+	}
+	if payload["truncated"] != true || payload["totalAnswers"].(float64) != 80 {
+		t.Fatalf("expected truncated envelope, got %+v", payload)
+	}
+	shown := payload["answers"].([]any)
+	if len(shown) == 0 || len(shown) >= 80 {
+		t.Fatalf("expected partial answers, got %d", len(shown))
+	}
+	if term, _ := truncRes["terminate"].(bool); !term {
+		t.Fatalf("expected terminate on truncated question result, got %+v", truncRes)
+	}
+	h.mu.Lock()
+	outputs := append([]string(nil), h.outputs...)
+	h.mu.Unlock()
+	foundNotice := false
+	for _, out := range outputs {
+		if strings.Contains(out, "The model did not receive answers to ") {
+			foundNotice = true
+			break
+		}
+	}
+	if !foundNotice {
+		t.Fatalf("expected overflow notification, got outputs %+v", outputs)
+	}
+}
+
+func strValOf(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return s
 }
