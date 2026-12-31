@@ -5,21 +5,24 @@
 ## Upstream Pin
 
 - **Name:** `pi-community-packs (pi-sleep-agent + @narumitw/pi-plan-mode + pi-btw)`
-- **Version:** `pi-sleep-agent@0.8.29 + @narumitw/pi-plan-mode@0.66.2 + pi-btw@0.10.1`
-- **Repo:** https://github.com/aydinnyunus/sleep
-- **Commit:** `bae993918d7d01a418876ca635455b2d659f4b3b`
+- **Version:** `pi-sleep-agent@0.8.31 + @narumitw/pi-plan-mode@0.70.0 + pi-btw@0.11.1`
+- **Repos:** https://github.com/aydinnyunus/sleep, https://github.com/narumiruna/pi-extensions (packages/pi-plan-mode), https://github.com/dbachelder/pi-btw
+- **Commit (pi-sleep-agent):** `95d741dd138feef47906c4af081597985a5403f4`
+- **Commit (@narumitw/pi-plan-mode):** `cd65882abdf70456c5bbc434dbcd2ac9d65f1ffc`
+- **Commit (pi-btw):** `fbee10879d6d186ae18cb502511ce27c8c35d650`
+- **PiG Target:** `Pi-in-Go/PiG` main `0bb694b81fec37c898384b1b33948f79711cb67d`, Go SDK `v0.9.6`
 
 ## Summary
 
 | Category | Total | Ported | Host | Designed Out | Gap | In-Scope % | Actionable % | Diff | Runtime | Unit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `command` | 3 | 3 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 3 |
-| `config` | 1 | 1 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 1 |
-| `memory` | 3 | 3 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 1 | 2 |
-| `permission` | 1 | 1 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 1 |
+| `config` | 3 | 3 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 3 |
+| `memory` | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 1 | 3 |
+| `permission` | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 2 |
 | `tool` | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 2 | 0 |
-| `workflow` | 1 | 1 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 1 |
-| **overall** | **11** | **11** | **0** | **0** | **0** | **100.0%** | **100.0%** | **0** | **3** | **8** |
+| `workflow` | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 2 |
+| **overall** | **16** | **16** | **0** | **0** | **0** | **100.0%** | **100.0%** | **0** | **3** | **13** |
 
 ## command
 
@@ -34,6 +37,8 @@
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
 | `plan:workflow-mutex` | Cooperative workflow-mutex.json lock | `PORTED` | `unit-proven` | `components/pig-plan-mode/extensions/pig-plan-mode/state.go:Acquire` | `components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go:TestIsMutatingToolAndMutexStore` |
+| `plan:start-env` | PI_PLAN_MODE=1 session startup | `PORTED` | `unit-proven` | `components/pig-plan-mode/extensions/pig-plan-mode/extension.go:startsInPlanMode` | `components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go:TestPlanModeStartsFromEnvAndAllowsReadOnlyBash` |
+| `btw:shortcut-bindings` | Remappable focus/width/height shortcut bindings with conflict priority | `PORTED` | `unit-proven` | `components/pig-btw/extensions/pig-btw/shortcuts.go:ResolveBtwShortcutBindings` | `components/pig-btw/extensions/pig-btw/shortcuts_test.go:TestResolveBtwShortcutBindingsNormalizationAndConflicts` |
 
 ## memory
 
@@ -42,12 +47,14 @@
 | `sleep:t0-capture-redaction` | T0 auto-capture with secret redaction | `PORTED` | `runtime-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:RedactSecrets`, `components/pig-sleep/extensions/pig-sleep/store.go:IsPipelinePayload` | `e2e/sleep-remember-and-update-plan`; `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestSecretRedaction`; `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestPipelinePayloadGuardAndQuotedNotePreservation` |
 | `sleep:t1-dream-distill` | T1 dream distillation with deduplication and contradiction detection | `PORTED` | `unit-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:Dream` | `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestMemoryStoreT0T1T2LifecycleAndContradictions` |
 | `sleep:t2-approve-inject` | T2 approved memory system prompt injection | `PORTED` | `unit-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:FormatT2SystemContext` | `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestMemoryStoreT0T1T2LifecycleAndContradictions` |
+| `sleep:near-dup` | Near-duplicate restatement detection requiring token and bigram phrasing bars | `PORTED` | `unit-proven` | `components/pig-sleep/extensions/pig-sleep/store.go:isNearDuplicate` | `components/pig-sleep/extensions/pig-sleep/extension_test.go:TestNearDuplicateRequiresVocabularyAndPhrasing` |
 
 ## permission
 
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
 | `plan:readonly-tool-block` | Read-only plan mode mutating tool blocking | `PORTED` | `unit-proven` | `components/pig-plan-mode/extensions/pig-plan-mode/state.go:IsMutatingTool` | `components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go:TestPlanModeBlocksMutatingToolsAndTracksSteps` |
+| `plan:readonly-bash-allowlist` | Reviewed read-only Bash allowlist and destructive-flag guards | `PORTED` | `unit-proven` | `components/pig-plan-mode/extensions/pig-plan-mode/policy.go:IsSafeBashCommand` | `components/pig-plan-mode/extensions/pig-plan-mode/policy_test.go:TestIsSafeBashCommandAllowsReadOnlyAndRejectsMutation` |
 
 ## tool
 
@@ -61,4 +68,5 @@
 | ID | Name | Status | Proof Tier | Code | Proof / Rationale |
 | --- | --- | --- | --- | --- | --- |
 | `btw:isolated-thread` | Isolated side-question thread and EventContext filter | `PORTED` | `unit-proven` | `components/pig-btw/extensions/pig-btw/thread.go:Record` | `components/pig-btw/extensions/pig-btw/extension_test.go:TestSideThreadPersistenceAndInject` |
+| `plan:question-routing` | UI-aware question routing, failure vs cancellation, uncapped batches, bounded answer output | `PORTED` | `unit-proven` | `components/pig-plan-mode/extensions/pig-plan-mode/extension.go:planModeQuestionAnsweredResult` | `components/pig-plan-mode/extensions/pig-plan-mode/extension_test.go:TestPlanModeQuestionRoutingFailureAndTruncation` |
 

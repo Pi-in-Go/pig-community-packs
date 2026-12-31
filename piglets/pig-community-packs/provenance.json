@@ -9,26 +9,26 @@
     {
       "name": "pi-sleep-agent",
       "url": "https://github.com/aydinnyunus/sleep",
-      "version": "0.8.29",
-      "commit": "bae993918d7d01a418876ca635455b2d659f4b3b",
-      "notes": "3-tier reviewable memory lifecycle (pig-sleep)",
+      "version": "0.8.31",
+      "commit": "95d741dd138feef47906c4af081597985a5403f4",
+      "notes": "3-tier reviewable memory lifecycle with vocabulary+phrasing near-duplicate dedup (pig-sleep)",
       "license": "MIT"
     },
     {
       "name": "@narumitw/pi-plan-mode",
       "url": "https://github.com/narumiruna/pi-extensions",
       "directory": "packages/pi-plan-mode",
-      "version": "0.66.2",
-      "commit": "95371c972ae41ddde9808e6293f669b9f814024a",
-      "notes": "Read-only /plan collaboration mode (pig-plan-mode)",
+      "version": "0.70.0",
+      "commit": "cd65882abdf70456c5bbc434dbcd2ac9d65f1ffc",
+      "notes": "Read-only /plan collaboration mode with read-only bash allowlist, PI_PLAN_MODE startup, and UI-aware question routing (pig-plan-mode)",
       "license": "MIT"
     },
     {
       "name": "pi-btw",
       "url": "https://github.com/dbachelder/pi-btw",
-      "version": "0.10.1",
-      "commit": "fc34d9222aaf2c1dbd2c198ba6566024e72448d2",
-      "notes": "Isolated side-question command /btw (pig-btw)",
+      "version": "0.11.1",
+      "commit": "fbee10879d6d186ae18cb502511ce27c8c35d650",
+      "notes": "Isolated side-question command /btw with remappable focus/width/height shortcut bindings (pig-btw)",
       "license": "MIT"
     }
   ]

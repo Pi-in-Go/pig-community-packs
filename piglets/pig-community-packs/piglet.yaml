@@ -1,7 +1,11 @@
+# PiG 1.0.0 target: PiG main 0bb694b81fec37c898384b1b33948f79711cb67d, Go SDK v0.9.6
+# Upstreams: pi-sleep-agent 0.8.31 @ 95d741dd138feef47906c4af081597985a5403f4
+#            @narumitw/pi-plan-mode 0.70.0 @ cd65882abdf70456c5bbc434dbcd2ac9d65f1ffc
+#            pi-btw 0.11.1 @ fbee10879d6d186ae18cb502511ce27c8c35d650
 name: pig-community-packs
-description: "Pure-Go fused PiG Piglet bundling the top 3 community Pi extensions: pig-sleep (3-tier reviewable memory), pig-plan-mode (read-only collaboration mode), and pig-btw (parallel isolated side-question thread)."
+description: "Pure-Go fused PiG Piglet bundling the top 3 community Pi extensions for PiG 1.0.0 (SDK v0.9.6): pig-sleep 0.8.31 (3-tier reviewable memory), pig-plan-mode 0.70.0 (read-only collaboration mode), and pig-btw 0.11.1 (parallel isolated side-question thread)."
 release:
-  version: 0.1.0
+  version: 0.2.0
 build:
   extensionRealization: fused
   targets: [darwin/arm64, linux/amd64]

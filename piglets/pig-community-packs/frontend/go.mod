@@ -3,7 +3,7 @@ module github.com/Pi-in-Go/pig-community-packs/piglets/pig-community-packs/front
 go 1.26.0
 
 require (
-	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.5
+	github.com/Pi-in-Go/PiG/extensions/sdk v0.9.6
 	github.com/stencil-hq/tern-sdk/go/tern v0.2.1-0.20261123044329-25444b122bfb
 )
 

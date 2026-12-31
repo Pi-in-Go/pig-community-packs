@@ -126,6 +126,14 @@ func RedactSecrets(input string) string {
 	return out
 }
 
+// Near-duplicate bars ported from pi-sleep-agent 0.8.31. A new record
+// restates one already held only when it clears both bars: token Jaccard says
+// the two share vocabulary, bigram Jaccard says they share phrasing.
+const (
+	nearDupTokenBar  = 0.36
+	nearDupBigramBar = 0.6
+)
+
 // MemoryStore manages the 3-tier memory files under <pigHome>/sleep/.
 type MemoryStore struct {
 	mu  sync.Mutex
@@ -323,13 +331,13 @@ func (s *MemoryStore) AddT1(kind MemoryKind, topic, content string, confidence f
 
 	// Deduplicate against T2 first.
 	for _, existing := range t2 {
-		if normalizeText(existing.Content) == norm {
+		if normalizeText(existing.Content) == norm || isNearDuplicate(cleanContent, existing.Content) {
 			return existing, true, nil
 		}
 	}
 	// Deduplicate against T1 and reinforce confidence.
 	for i := range t1 {
-		if normalizeText(t1[i].Content) == norm {
+		if normalizeText(t1[i].Content) == norm || isNearDuplicate(cleanContent, t1[i].Content) {
 			t1[i].UpdatedAt = now
 			if confidence > t1[i].Confidence {
 				t1[i].Confidence = confidence
@@ -411,7 +419,7 @@ func (s *MemoryStore) Dream() (DreamReport, error) {
 		// Check T2 duplicate.
 		dup := false
 		for _, ex := range t2 {
-			if normalizeText(ex.Content) == norm {
+			if normalizeText(ex.Content) == norm || isNearDuplicate(summary, ex.Content) {
 				report.Deduplicated++
 				dup = true
 				break
@@ -423,7 +431,7 @@ func (s *MemoryStore) Dream() (DreamReport, error) {
 
 		// Check T1 duplicate.
 		for j := range t1 {
-			if normalizeText(t1[j].Content) == norm {
+			if normalizeText(t1[j].Content) == norm || isNearDuplicate(summary, t1[j].Content) {
 				t1[j].UpdatedAt = now
 				t1[j].SourceIDs = mergeUnique(t1[j].SourceIDs, []string{t0[i].ID})
 				if t1[j].Confidence < 0.95 {
@@ -661,6 +669,72 @@ func makeID(prefix, seed string) string {
 func normalizeText(s string) string {
 	fields := strings.Fields(strings.ToLower(strings.TrimSpace(s)))
 	return strings.Join(fields, " ")
+}
+
+// isNearDuplicate reports whether two texts restate the same claim: both the
+// token-Jaccard and character-bigram-Jaccard scores must clear their bars.
+func isNearDuplicate(a, b string) bool {
+	return tokenSimilarity(a, b) >= nearDupTokenBar && bigramSimilarity(a, b) >= nearDupBigramBar
+}
+
+func tokenSimilarity(a, b string) float64 {
+	ta, tb := tokenSet(a), tokenSet(b)
+	if len(ta) == 0 || len(tb) == 0 {
+		return 0
+	}
+	inter := 0
+	for tok := range ta {
+		if _, ok := tb[tok]; ok {
+			inter++
+		}
+	}
+	return float64(inter) / float64(len(ta)+len(tb)-inter)
+}
+
+func tokenSet(s string) map[string]struct{} {
+	low := strings.ToLower(s)
+	out := make(map[string]struct{})
+	start := -1
+	for i, r := range low {
+		isToken := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_'
+		if isToken {
+			if start < 0 {
+				start = i
+			}
+			continue
+		}
+		if start >= 0 {
+			out[low[start:i]] = struct{}{}
+			start = -1
+		}
+	}
+	if start >= 0 {
+		out[low[start:]] = struct{}{}
+	}
+	return out
+}
+
+func bigramSimilarity(a, b string) float64 {
+	ga, gb := bigramSet(a), bigramSet(b)
+	if len(ga) == 0 || len(gb) == 0 {
+		return 0
+	}
+	inter := 0
+	for g := range ga {
+		if _, ok := gb[g]; ok {
+			inter++
+		}
+	}
+	return float64(inter) / float64(len(ga)+len(gb)-inter)
+}
+
+func bigramSet(s string) map[string]struct{} {
+	runes := []rune(strings.ToLower(s))
+	out := make(map[string]struct{})
+	for i := 0; i+1 < len(runes); i++ {
+		out[string(runes[i:i+2])] = struct{}{}
+	}
+	return out
 }
 
 func classifyKind(text string) MemoryKind {

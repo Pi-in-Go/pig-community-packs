@@ -151,9 +151,10 @@ func FormatPlan(active bool, explanation string, steps []PlanStep) string {
 func BuildPlanPromptSection(explanation string, steps []PlanStep) string {
 	var b strings.Builder
 	b.WriteString("## Plan Mode Active (Read-Only Collaboration)\n")
-	b.WriteString("You are in read-only planning mode. Mutating tools (write, edit, bash, apply_patch, exec_command, etc.) are blocked.\n")
-	b.WriteString("Inspect the codebase using read-only tools, clarify open questions, and maintain a step-by-step plan via the `update_plan` tool.\n")
-	b.WriteString("Do not attempt to edit files or run shell commands until the user disables plan mode with `/plan off`.")
+	b.WriteString("You are in read-only planning mode. Mutating tools (write, edit, apply_patch, exec_command, etc.) and mutating shell commands are blocked.\n")
+	b.WriteString("Inspect the codebase using read-only tools (including reviewed read-only Bash commands), clarify open questions, and maintain a step-by-step plan via the `update_plan` tool.\n")
+	b.WriteString("If the interactive UI is unavailable, ask questions in plain text instead of calling `plan_mode_question`.\n")
+	b.WriteString("Do not attempt to edit files or run mutating shell commands until the user disables plan mode with `/plan off`.")
 	if len(steps) > 0 {
 		b.WriteString("\n\n### Current Plan\n")
 		if explanation != "" {
@@ -309,6 +310,7 @@ type PlanModeQuestionAnswer struct {
 	Answer      string `json:"answer"`
 	WasCustom   bool   `json:"wasCustom"`
 	OptionIndex *int   `json:"optionIndex,omitempty"`
+	Note        string `json:"note,omitempty"`
 }
 
 // ParsePlanModeQuestions validates and normalizes plan_mode_question parameters
@@ -321,8 +323,8 @@ func ParsePlanModeQuestions(params map[string]any) ([]PlanModeQuestion, error) {
 	if !ok {
 		return nil, errors.New("questions must be an array")
 	}
-	if len(rawList) < 1 || len(rawList) > 3 {
-		return nil, errors.New("questions must contain 1-3 items")
+	if len(rawList) == 0 {
+		return nil, errors.New("questions must contain at least one item")
 	}
 	out := make([]PlanModeQuestion, 0, len(rawList))
 	for qi, rawQ := range rawList {

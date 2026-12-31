@@ -40,6 +40,48 @@ func TestSecretRedaction(t *testing.T) {
 	}
 }
 
+func TestNearDuplicateRequiresVocabularyAndPhrasing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "sleep")
+	st := NewMemoryStore(dir)
+
+	// A paraphrase that keeps the same phrasing is a restatement even though
+	// its token overlap falls below the old 0.6 bar.
+	first := "socket ci scans only the current working directory, so a scan started from the repo root misses the per-app lockfiles"
+	second := "socket ci scans the current working directory only, so a scan started from the repo root misses the lockfiles in each app"
+	if _, dedup, err := st.AddT1(KindFact, "", first, 0.7, nil); err != nil || dedup {
+		t.Fatalf("first AddT1: dedup=%v err=%v", dedup, err)
+	}
+	if _, dedup, err := st.AddT1(KindFact, "", second, 0.7, []string{"sess-other"}); err != nil || !dedup {
+		t.Fatalf("expected paraphrase to deduplicate: dedup=%v err=%v", dedup, err)
+	}
+
+	// Sharing subject vocabulary is not enough: the phrasing bar keeps two
+	// different claims apart.
+	st2 := NewMemoryStore(filepath.Join(t.TempDir(), "sleep2"))
+	if _, dedup, err := st2.AddT1(KindWarning, "", "Against the okayr cluster the service uses, five indexes do not exist and every query that names one returns a 404", 0.7, nil); err != nil || dedup {
+		t.Fatalf("warning AddT1: dedup=%v err=%v", dedup, err)
+	}
+	if _, dedup, err := st2.AddT1(KindFact, "", "The key-result ids that go dark when that same cluster is missing its indexes map as follows: 4.1.19 to the ebpf metric, 4.1.21 to the mr merge count", 0.7, nil); err != nil || dedup {
+		t.Fatalf("expected different claim to stay distinct: dedup=%v err=%v", dedup, err)
+	}
+	t1, err := st2.LoadT1()
+	if err != nil || len(t1) != 2 {
+		t.Fatalf("expected 2 distinct T1 entries, got %d (err=%v)", len(t1), err)
+	}
+
+	// Dream deduplication uses the same double bar.
+	st3 := NewMemoryStore(filepath.Join(t.TempDir(), "sleep3"))
+	for _, summary := range []string{first, second} {
+		if _, err := st3.AppendT0(T0Capture{SessionID: "s", Summary: summary}); err != nil {
+			t.Fatalf("AppendT0: %v", err)
+		}
+	}
+	rep, err := st3.Dream()
+	if err != nil || rep.AddedT1 != 1 || rep.Deduplicated != 1 {
+		t.Fatalf("unexpected Dream report: %+v err=%v", rep, err)
+	}
+}
+
 func TestMemoryStoreT0T1T2LifecycleAndContradictions(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "sleep")
 	st := NewMemoryStore(dir)
