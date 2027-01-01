@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Pi-in-Go/pig-community-packs/main/assets/card.webp" alt="pig-community-packs — PiG Piglet" width="100%">
+</p>
+
 <h1 align="center">pig-community-packs</h1>
 
 <p align="center">
