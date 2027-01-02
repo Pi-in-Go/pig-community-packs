@@ -58,3 +58,7 @@ go -C components/pig-btw/extensions/pig-btw test -count=1 ./...
 ## Upstream and license
 
 Licensed under [MIT](LICENSE). Upstream references and parity records are in [`piglets/pig-community-packs/provenance.json`](piglets/pig-community-packs/provenance.json) and [`piglets/pig-community-packs/PARITY.md`](piglets/pig-community-packs/PARITY.md).
+
+## Trademark
+
+Pig is an independent project inspired by Pi. Pi is a trademark of Earendil Inc. Pig is not affiliated with, endorsed by, or sponsored by Earendil Inc.
